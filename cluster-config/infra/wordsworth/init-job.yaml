@@ -29,7 +29,7 @@ spec:
           # en scripts/pin_check.py in MWest2020/wordsworth.
           # sha-cf03830. api en init-job blijven op dezelfde digest, anders
           # ontbreken de kolom-migraties.
-          image: ghcr.io/mwest2020/wordsworth@sha256:474e821bb593425c7d5edbbe81028679d7d7001d3f93272106f8f62a01979d16
+          image: ghcr.io/mwest2020/wordsworth@sha256:9bb54c605a52a7079bb3cc4e8339e9c5e838285cb3eb2a0a05a6017e41235dc2
           imagePullPolicy: IfNotPresent
           command: ["wordsworth-init"]
           # PreSync hook runs before the ConfigMap is synced; init_schema only
