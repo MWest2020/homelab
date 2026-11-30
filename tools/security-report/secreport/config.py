@@ -120,3 +120,6 @@ PLESK_MAX_FAILURES = 3      # then stop until `secreport plesk-reset`: failed lo
 
 # Cloudflare zone (read-only token sees exactly this one).
 CF_ZONE = "westerweel.work"
+# Zones whose TLS end is Cloudflare's edge (cipher list = a zone setting).
+# Add bazibo.nl here once its nameservers point to Cloudflare.
+CF_FRONTED_ZONES = ("westerweel.work",)

@@ -10,13 +10,15 @@ def _rep(gaps, findings=(), accepted=()):
 
 def test_accepted_gaps_leave_the_list():
     gaps = [{"what": "wordsworth: cookie-vlaggen KC_AUTH_SESSION_HASH: mist HttpOnly", "where": "x"},
+            {"what": "iam: cookie-vlaggen KC_AUTH_SESSION_HASH: mist HttpOnly, SameSite", "where": "x"},
             {"what": "wordsworth: cookie-vlaggen OTHER: mist HttpOnly", "where": "x"},
             {"what": "TLS 1.2 accepteert 4 zwakkere suites op iam", "where": "Cloudflare edge-instellingen (SSL/TLS)"},
             {"what": "TLS 1.2 accepteert 2 zwakkere suites op bazibo.nl", "where": "bazibo.nl"}]
     open_, acc = analyze.split_accepted(gaps, json.loads(analyze.ACCEPTED_GAPS.read_text()))
-    assert [g["what"] for g in acc] == [gaps[0]["what"], gaps[2]["what"]]
+    assert [g["what"] for g in acc] == [gaps[0]["what"], gaps[3]["what"]]
     assert all(g["reason"] for g in acc)
-    assert gaps[1] in open_ and gaps[3] in open_   # another cookie, and weak TLS off Cloudflare, stay open
+    assert gaps[1] in open_   # a cookie that also lost SameSite is no longer covered
+    assert gaps[2] in open_ and gaps[4] in open_   # another cookie, and weak TLS off Cloudflare, stay open
 
 
 def test_each_cookie_is_its_own_gap():
@@ -49,3 +51,23 @@ def test_tldr_first_report(tmp_path):
     lines = digest.tldr(_rep([], findings=[{"severity": "high", "title": "t", "site": "s"}]), "2026-12-06", None)
     assert "1 bevindingen" in lines[0] and lines[1].startswith("  - Bevindingen: high t (s)")
     assert lines[-1] == "  - Geen eerder rapport om mee te vergelijken."
+
+
+def test_weak_tls_split_by_cloudflare_end():
+    suites = ["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"]
+    l1 = {"tls": [{"host": "api.westerweel.work", "weak_tls12_ciphers": suites},
+                  {"host": "bazibo.nl", "weak_tls12_ciphers": suites}]}
+    tls = [g for g in analyze.gaps(l1, [], {}, {"status": "ok"}) if g["what"].startswith("TLS 1.2")]
+    open_, acc = analyze.split_accepted(tls)
+    assert [g["what"].split(" op ")[1] for g in acc] == ["api.westerweel.work"]
+    assert [g["what"].split(" op ")[1] for g in open_] == ["bazibo.nl"]
+
+
+def test_partial_run_writes_no_digest(monkeypatch):
+    from secreport import cli
+    seen = {}
+    monkeypatch.setattr(cli, "report", lambda skip, days, notes=True: seen.update(notes=notes) or 0)
+    cli.main(["report", "--skip", "zap"])
+    assert seen["notes"] is False
+    cli.main(["report"])
+    assert seen["notes"] is True

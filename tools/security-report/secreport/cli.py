@@ -83,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("report")
     r.add_argument("--skip", default="", help="comma list: layer1,layer2,cloudflare,headers,tls,zap,nuclei,funnel_dns")
     r.add_argument("--days", type=int, default=7)
-    r.add_argument("--no-digest", action="store_true", help="don't append the TLDR to the digest notes (manual runs)")
+    r.add_argument("--no-digest", action="store_true", help="don't append the TLDR to the digest notes (a run with --skip never does)")
     a = ap.parse_args(argv)
     os.umask(0o077)   # reports and caches hold reproduction steps and visitor IPs
     if a.cmd == "plesk-reset":
@@ -93,7 +93,10 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "collect":
         print(json.dumps(logs.collect()))
         return 0
-    return report({s for s in a.skip.split(",") if s}, a.days, notes=not a.no_digest)
+    skip = {s for s in a.skip.split(",") if s}
+    # Only a full run writes the digest line: a partial one would report the
+    # skipped checks as closed gaps.
+    return report(skip, a.days, notes=not (a.no_digest or skip))
 
 
 if __name__ == "__main__":

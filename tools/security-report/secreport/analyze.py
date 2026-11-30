@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .config import EXCLUDED_HOSTS, SITES
+from .config import CF_FRONTED_ZONES, EXCLUDED_HOSTS, SITES
 
 KNOWN_ISSUES = Path(__file__).resolve().parent.parent / "known-issues.json"
 # Gaps Mark (or a session on his behalf) decided to live with, each with the
@@ -114,17 +114,22 @@ def gaps(l1: dict, l2: list[dict], traffic: dict, cf: dict) -> list[dict]:
             add(f"{h['site']}: cookie-vlaggen {ck}", WHERE.get(h["site"], h["url"]))
         if h.get("banner"):
             add(f"{h['site']}: versie-/serverbanner {h['banner']}", WHERE.get(h["site"], h["url"]))
+    def on_cf(host: str) -> bool:
+        return any(host == z or host.endswith("." + z) for z in CF_FRONTED_ZONES)
+
+    # Grouped by suite list and by whether Cloudflare is the TLS end, so a
+    # host elsewhere never lands in (or out of) the Cloudflare gap.
     weak: dict[tuple, list[str]] = {}
     for t in l1.get("tls") or []:
         if t.get("weak_tls12_ciphers"):
-            weak.setdefault(tuple(t["weak_tls12_ciphers"]), []).append(t["host"])
+            weak.setdefault((tuple(t["weak_tls12_ciphers"]), on_cf(t["host"])), []).append(t["host"])
         if t.get("error"):
             add(f"{t['host']}: TLS-scan mislukt ({t['error']})", t["host"])
-    for suites, hosts in weak.items():
+    for (suites, cf_end), hosts in weak.items():
         add(f"TLS 1.2 accepteert {len(suites)} zwakkere suites (CBC of zonder forward secrecy, bv. {suites[0]}) op "
-            f"{', '.join(hosts)}", "Cloudflare edge-instellingen (SSL/TLS → Edge Certificates)" if all(
-                h.endswith("westerweel.work") for h in hosts) else ", ".join(hosts),
-            "op Cloudflare is de cipher-lijst een zone-instelling, niet iets van de origin")
+            f"{', '.join(hosts)}", "Cloudflare edge-instellingen (SSL/TLS → Edge Certificates)" if cf_end
+            else ", ".join(hosts),
+            "op Cloudflare is de cipher-lijst een zone-instelling, niet iets van de origin" if cf_end else "")
     zap = (l1.get("zap") or {}).get("sites") or {}
     for site, alerts in zap.items():
         mid = [a for a in alerts if a["risk"] in ("High", "Medium")]
@@ -166,13 +171,23 @@ def _accepted_rules() -> list[dict]:
         return []
 
 
+def _hit(rule: dict, gap: dict) -> bool:
+    """`what` must END the gap text, so a gap that grew ("mist HttpOnly, SameSite")
+    is no longer covered; `what_contains` is for gaps whose text holds counts."""
+    if "what" in rule and not gap["what"].endswith(rule["what"]):
+        return False
+    if "what_contains" in rule and rule["what_contains"] not in gap["what"]:
+        return False
+    return rule.get("where", "") in gap["where"]
+
+
 def split_accepted(gaps: list[dict], rules: list[dict] | None = None) -> tuple[list[dict], list[dict]]:
     """(open gaps, accepted gaps). An accepted gap carries the rule's reason
     and issue, so the report says why it is no longer on the list."""
     rules = _accepted_rules() if rules is None else rules
     open_, accepted = [], []
     for g in gaps:
-        rule = next((r for r in rules if r["what"] in g["what"] and r.get("where", "") in g["where"]), None)
+        rule = next((r for r in rules if _hit(r, g)), None)
         if rule is None:
             open_.append(g)
         else:
