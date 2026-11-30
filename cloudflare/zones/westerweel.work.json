@@ -1,0 +1,103 @@
+{
+  "zone": "westerweel.work",
+  "settings": {
+    "min_tls_version": "1.2",
+    "tls_1_3": "on",
+    "always_use_https": "on"
+  },
+  "rulesets": {
+    "http_ratelimit": [
+      {
+        "description": "iam: OIDC token endpoint, 4 requests per 10 s per IP and colo (security-report kc-edge-rate-limit)",
+        "expression": "(http.request.uri.path contains \"/protocol/openid-connect/token\")",
+        "action": "block",
+        "ratelimit": {
+          "characteristics": [
+            "cf.colo.id",
+            "ip.src"
+          ],
+          "period": 10,
+          "requests_per_period": 4,
+          "mitigation_timeout": 10
+        },
+        "enabled": true
+      }
+    ],
+    "http_response_headers_transform": [
+      {
+        "description": "tunnels: Permissions-Policy (the apps set the rest themselves)",
+        "expression": "(http.host in {\"iam.westerweel.work\" \"wordsworth.westerweel.work\" \"wanderer.westerweel.work\" \"api.westerweel.work\"})",
+        "action": "rewrite",
+        "action_parameters": {
+          "headers": {
+            "Permissions-Policy": {
+              "operation": "set",
+              "value": "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+            }
+          }
+        },
+        "enabled": true
+      },
+      {
+        "description": "convergence: site (static, same-origin only)",
+        "expression": "(http.host eq \"convergence.westerweel.work\" and not starts_with(http.request.uri.path, \"/play-rpg\") and not starts_with(http.request.uri.path, \"/parties/\"))",
+        "action": "rewrite",
+        "action_parameters": {
+          "headers": {
+            "Content-Security-Policy": {
+              "operation": "set",
+              "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+            },
+            "X-Content-Type-Options": {
+              "operation": "set",
+              "value": "nosniff"
+            },
+            "Referrer-Policy": {
+              "operation": "set",
+              "value": "strict-origin-when-cross-origin"
+            },
+            "X-Frame-Options": {
+              "operation": "set",
+              "value": "DENY"
+            },
+            "Permissions-Policy": {
+              "operation": "set",
+              "value": "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+            }
+          }
+        },
+        "enabled": true
+      },
+      {
+        "description": "convergence: RPG demo (Google Fonts, inline styles, wallet): framing and plugins only, no fetch restrictions",
+        "expression": "(http.host eq \"convergence.westerweel.work\" and (starts_with(http.request.uri.path, \"/play-rpg\") or starts_with(http.request.uri.path, \"/parties/\")))",
+        "action": "rewrite",
+        "action_parameters": {
+          "headers": {
+            "Content-Security-Policy": {
+              "operation": "set",
+              "value": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
+            },
+            "X-Content-Type-Options": {
+              "operation": "set",
+              "value": "nosniff"
+            },
+            "Referrer-Policy": {
+              "operation": "set",
+              "value": "strict-origin-when-cross-origin"
+            },
+            "X-Frame-Options": {
+              "operation": "set",
+              "value": "SAMEORIGIN"
+            },
+            "Permissions-Policy": {
+              "operation": "set",
+              "value": "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+            }
+          }
+        },
+        "enabled": true
+      }
+    ]
+  }
+}
