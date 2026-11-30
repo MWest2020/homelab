@@ -162,7 +162,12 @@ Yourhosting. Cloudflare only proxies the site.
 
 The zone is `cloudflare/zones/bazibo.nl.json` in this repo, applied with
 `cloudflare/apply.py` (runbook [cloudflare-edge](cloudflare-edge.md)). Nameservers
-assigned: `jamie.ns.cloudflare.com`, `lennox.ns.cloudflare.com`.
+assigned on 2026-11-30: `jamie.ns.cloudflare.com`, `lennox.ns.cloudflare.com`.
+
+**Cloudflare deletes a Free zone that stays pending for 28 days**, so this one
+goes around 2026-12-28 if the switch hasn't happened. Recreate it with
+`cloudflare/apply.py cloudflare/zones/bazibo.nl.json --create-zone --apply`. A new
+zone may get other nameservers, so always take them from the script's output.
 
 | What | In the zone |
 |---|---|
@@ -177,12 +182,22 @@ assigned: `jamie.ns.cloudflare.com`, `lennox.ns.cloudflare.com`.
 
 ### Switching (Mark, later)
 
+0. **Ask Yourhosting about their firewall first.** Once the site is proxied, the shared
+   Plesk server sees Cloudflare's addresses as every visitor. A firewall that bans by IP
+   (the one that banned our scanner on 2026-11-25) would then ban a Cloudflare address, and
+   the site goes down for everyone routed through it. Ask Yourhosting support whether the
+   server trusts Cloudflare's IP ranges and takes the visitor from `CF-Connecting-IP`
+   (Plesk logs then keep the real IPs too). If not, switch with `bazibo.nl` and `www`
+   DNS-only (`"proxied": false` in the zone file, `--apply`) and decide on proxying
+   separately; the headers and HSTS from Cloudflare then do not apply yet.
 1. **DNSSEC first.** On 2026-11-30 the .nl registry held a DS for bazibo.nl
    (`17191 13 2 …`, Yourhosting's key). Switching the nameservers while it is there makes
    bazibo.nl SERVFAIL for validating resolvers (the same problem worldofnines.com had). In
    Mijn Yourhosting turn DNSSEC off for bazibo.nl and wait until
    `dig DS bazibo.nl @ns1.dns.nl +norec` returns no DS, plus one hour for the DS TTL.
-2. Set the nameservers at Yourhosting to `jamie.ns.cloudflare.com` and `lennox.ns.cloudflare.com`.
+2. Set the nameservers at Yourhosting to the two that
+   `python3 cloudflare/apply.py cloudflare/zones/bazibo.nl.json` prints (on 2026-11-30
+   `jamie.ns.cloudflare.com` and `lennox.ns.cloudflare.com`).
 3. Wait for the zone to show `active` (`cloudflare/apply.py cloudflare/zones/bazibo.nl.json`
    prints the status), then run the checks below. They must now show `server: cloudflare`
    and the security headers. Load the app once in a browser: games, the QR transfer (camera)
