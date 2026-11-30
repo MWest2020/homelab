@@ -146,6 +146,12 @@ def html(rep: dict) -> str:
     p.append(_t([[i, g["what"], g["where"], g.get("why", "")] for i, g in enumerate(rep["gaps"], 1)],
                 ["#", "gat", "vindplaats", "noot"]))
 
+    acc = rep.get("accepted_gaps") or []
+    if acc:
+        p.append("<h3>Geaccepteerd (bewust zo gelaten)</h3>")
+        p.append(_t([[g["what"], g["reason"], g.get("decided", ""), g.get("issue") or "–"] for g in acc],
+                    ["gat", "waarom", "besloten", "issue"]))
+
     p.append("<h2>3. Vragen</h2>")
     if rep["questions"]:
         p.append("<ol>" + "".join(f"<li>{e(q)}</li>" for q in rep["questions"]) + "</ol>")

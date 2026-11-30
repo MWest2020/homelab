@@ -13,7 +13,7 @@ import json
 import os
 import sys
 
-from . import analyze, cloudflare, layer1, layer2, logs, render
+from . import analyze, cloudflare, digest, layer1, layer2, logs, render
 from .config import STATE
 from .util import iso, now, write_json
 
@@ -26,7 +26,7 @@ def _record_window(start: dt.datetime, end: dt.datetime) -> None:
     write_json(f, [w for w in wins if w[1] >= cutoff])
 
 
-def report(skip: set[str], days: int) -> int:
+def report(skip: set[str], days: int, notes: bool = True) -> int:
     STATE.mkdir(parents=True, exist_ok=True)
     STATE.chmod(0o700)
     until = now()
@@ -56,7 +56,7 @@ def report(skip: set[str], days: int) -> int:
         "cloudflare": cf, "traffic": traffic, "layer1": l1, "layer2": l2,
     }
     rep["findings"] = analyze.findings(l1, l2)
-    rep["gaps"] = analyze.gaps(l1, l2, traffic, cf)
+    rep["gaps"], rep["accepted_gaps"] = analyze.split_accepted(analyze.gaps(l1, l2, traffic, cf))
     rep["questions"] = analyze.questions(l2, cf)
 
     stamp = until.date().isoformat()
@@ -65,7 +65,13 @@ def report(skip: set[str], days: int) -> int:
     (STATE / "latest.html").unlink(missing_ok=True)
     (STATE / "latest.html").symlink_to(f"{stamp}.html")
     print(STATE / f"{stamp}.html")
-    print(f"findings: {len(rep['findings'])}, gaps: {len(rep['gaps'])}, questions: {len(rep['questions'])}", file=sys.stderr)
+    print(f"findings: {len(rep['findings'])}, gaps: {len(rep['gaps'])} (+{len(rep['accepted_gaps'])} accepted), "
+          f"questions: {len(rep['questions'])}", file=sys.stderr)
+    if notes:
+        try:
+            print(f"digest TLDR: {digest.append(rep, stamp)}", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001 - the report itself is written; a TLDR failure must not fail the run
+            print(f"digest TLDR failed: {type(e).__name__}: {e}", file=sys.stderr)
     return 0
 
 
@@ -77,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("report")
     r.add_argument("--skip", default="", help="comma list: layer1,layer2,cloudflare,headers,tls,zap,nuclei,funnel_dns")
     r.add_argument("--days", type=int, default=7)
+    r.add_argument("--no-digest", action="store_true", help="don't append the TLDR to the digest notes (a run with --skip never does)")
     a = ap.parse_args(argv)
     os.umask(0o077)   # reports and caches hold reproduction steps and visitor IPs
     if a.cmd == "plesk-reset":
@@ -86,7 +93,10 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "collect":
         print(json.dumps(logs.collect()))
         return 0
-    return report({s for s in a.skip.split(",") if s}, a.days)
+    skip = {s for s in a.skip.split(",") if s}
+    # Only a full run writes the digest line: a partial one would report the
+    # skipped checks as closed gaps.
+    return report(skip, a.days, notes=not (a.no_digest or skip))
 
 
 if __name__ == "__main__":
