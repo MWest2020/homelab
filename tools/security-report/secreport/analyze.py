@@ -173,7 +173,10 @@ def _accepted_rules() -> list[dict]:
 
 def _hit(rule: dict, gap: dict) -> bool:
     """`what` must END the gap text, so a gap that grew ("mist HttpOnly, SameSite")
-    is no longer covered; `what_contains` is for gaps whose text holds counts."""
+    is no longer covered; `what_contains` is for gaps whose text holds counts.
+    An entry with neither matches nothing, so a typo can't hide the whole list."""
+    if not rule.get("what") and not rule.get("what_contains"):
+        return False
     if "what" in rule and not gap["what"].endswith(rule["what"]):
         return False
     if "what_contains" in rule and rule["what_contains"] not in gap["what"]:

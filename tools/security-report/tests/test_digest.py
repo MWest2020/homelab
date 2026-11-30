@@ -71,3 +71,8 @@ def test_partial_run_writes_no_digest(monkeypatch):
     assert seen["notes"] is False
     cli.main(["report"])
     assert seen["notes"] is True
+
+
+def test_entry_without_text_matches_nothing():
+    g = [{"what": "a", "where": "w"}]
+    assert analyze.split_accepted(g, [{"where": "w", "reason": "r"}]) == (g, [])
