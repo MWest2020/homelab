@@ -67,8 +67,20 @@ def subset(want, have) -> bool:
     return want == have
 
 
+# Compared exactly: a field removed from the file must show as a change.
+EXACT = ("description", "expression", "action", "action_parameters", "enabled")
+
+
+def same_rule(want: dict, have: dict) -> bool:
+    want = {"enabled": True, **want}
+    if any(want.get(k) != have.get(k) for k in EXACT):
+        return False
+    # ratelimit (and the rest) may carry API defaults the file doesn't set.
+    return all(subset(v, have.get(k)) for k, v in want.items() if k not in EXACT)
+
+
 def same_rules(want: list[dict], have: list[dict]) -> bool:
-    return len(want) == len(have) and all(subset({"enabled": True, **w}, h) for w, h in zip(want, have))
+    return len(want) == len(have) and all(same_rule(w, h) for w, h in zip(want, have))
 
 
 
@@ -136,16 +148,22 @@ def run(cf: CF, spec: dict, apply: bool, create_zone: bool, replace: bool = Fals
     if "dns" in spec:
         existing = cf.call("GET", f"/zones/{zid}/dns_records", query={"per_page": 500})
         by_key = {record_key(r): r for r in existing}
-        wanted = set()
-        for r in spec["dns"]:
+        def full(r: dict) -> dict:
             r = {"ttl": 1, "proxied": False, **r}
             n = r["name"].rstrip(".")
             r["name"] = name if n in ("@", name) else n if n.endswith("." + name) else f"{n}.{name}"
+            return r
+
+        records = [full(r) for r in spec["dns"]]
+        in_file = {record_key(r) for r in records}   # never replace a live record the file also wants
+        wanted = set()
+        for r in records:
             k = record_key(r)
             wanted.add(k)
             cur = by_key.get(k)
             if cur is None:
-                old = next((x for kk, x in by_key.items() if kk[:2] == k[:2] and replaces(r, x)), None)
+                old = next((x for kk, x in by_key.items()
+                            if kk[:2] == k[:2] and kk not in in_file and kk not in wanted and replaces(r, x)), None)
                 if old is not None:
                     # A changed content: patch the record in place, never a second SPF/DMARC/DKIM or CNAME.
                     wanted.add(record_key(old))
@@ -154,7 +172,7 @@ def run(cf: CF, spec: dict, apply: bool, create_zone: bool, replace: bool = Fals
                     if apply:
                         cf.call("PATCH", f"/zones/{zid}/dns_records/{old['id']}", r)
                     continue
-                same_name = [kk for kk in by_key if kk[:2] == k[:2] and kk not in wanted]
+                same_name = [kk for kk in by_key if kk[:2] == k[:2] and kk not in wanted and kk not in in_file]
                 if same_name and r["type"] in ("A", "AAAA") and not replace:
                     raise SystemExit(f"  dns {r['type']} {r['name']}: live has {[kk[2] for kk in same_name]}, the file "
                                      f"{r['content']}. Adding would split traffic; rerun with --replace to change it")
