@@ -14,8 +14,10 @@ What it manages, per zone file:
   rulesets   per phase, the zone entrypoint holds exactly the rules in the
              file (PUT replaces the entrypoint, so a rule added in the
              dashboard in such a phase is removed on the next --apply).
-  dns        each record is created when no record with that type, name and
-             content exists, and updated when proxied/ttl/priority differ.
+  dns        a record is matched on type, name and content and created when
+             missing; proxied/ttl/priority are fixed in place. A changed content
+             patches the live record instead of adding one: always for CNAME and
+             SPF/DMARC/DKIM TXT, for A/AAAA only with --replace (else refuse).
              Records in the zone but not in the file are listed, never deleted.
 Python stdlib only.
 """
@@ -31,7 +33,9 @@ import urllib.request
 from pathlib import Path
 
 API = "https://api.cloudflare.com/client/v4"
-RULE_KEYS = ("description", "expression", "action", "action_parameters", "ratelimit", "enabled")
+# A TXT record whose content starts with one of these is one-per-name: a new
+# content replaces the old record rather than adding a second one.
+SINGLE_TXT = ("v=spf1", "v=DMARC1", "v=DKIM1")
 
 
 class CF:
@@ -54,13 +58,18 @@ class CF:
             raise SystemExit(f"{method} {path}: HTTP {e.code} {errs}") from None
 
 
-def norm_rule(r: dict) -> dict:
-    out = {k: r[k] for k in RULE_KEYS if k in r}
-    out.setdefault("enabled", True)
-    if "ratelimit" in out:   # the API echoes defaults we don't set
-        out["ratelimit"] = {k: v for k, v in out["ratelimit"].items() if k in
-                            ("characteristics", "period", "requests_per_period", "mitigation_timeout")}
-    return out
+def subset(want, have) -> bool:
+    """Every field the file sets has that value live (recursively for objects).
+    The API adds ids, versions and defaults of its own; those are no difference.
+    Fields the file sets are sent as written, so nothing is dropped."""
+    if isinstance(want, dict):
+        return isinstance(have, dict) and all(subset(v, have.get(k)) for k, v in want.items())
+    return want == have
+
+
+def same_rules(want: list[dict], have: list[dict]) -> bool:
+    return len(want) == len(have) and all(subset({"enabled": True, **w}, h) for w, h in zip(want, have))
+
 
 
 def record_key(r: dict) -> tuple:
@@ -72,7 +81,17 @@ def record_key(r: dict) -> tuple:
     return (r["type"], r["name"].lower(), content)
 
 
-def run(cf: CF, spec: dict, apply: bool, create_zone: bool) -> int:
+def replaces(r: dict, cur: dict) -> bool:
+    """Is `cur` (live, same type and name, other content) the record that `r` replaces?"""
+    if r["type"] == "CNAME":
+        return True
+    if r["type"] == "TXT":
+        new, old = r["content"], record_key(cur)[2]
+        return any(new.startswith(p) and old.startswith(p) for p in SINGLE_TXT)
+    return False
+
+
+def run(cf: CF, spec: dict, apply: bool, create_zone: bool, replace: bool = False) -> int:
     name = spec["zone"]
     zones = cf.call("GET", "/zones", query={"name": name})
     if not zones:
@@ -101,14 +120,14 @@ def run(cf: CF, spec: dict, apply: bool, create_zone: bool) -> int:
                 cf.call("PATCH", f"/zones/{zid}/settings/{sid}", {"value": want})
 
     for phase, rules in spec.get("rulesets", {}).items():
-        want = [norm_rule(r) for r in rules]
+        want = rules   # sent as written; compared field by field
         try:
-            have = [norm_rule(r) for r in cf.call("GET", f"/zones/{zid}/rulesets/phases/{phase}/entrypoint").get("rules", [])]
+            have = cf.call("GET", f"/zones/{zid}/rulesets/phases/{phase}/entrypoint").get("rules", [])
         except SystemExit as e:   # no entrypoint yet: 404
             if "HTTP 404" not in str(e):
                 raise
             have = []
-        if have != want:
+        if not same_rules(want, have):
             changes += 1
             print(f"  ruleset {phase}: {len(have)} rule(s) -> {len(want)}: " + "; ".join(r.get("description", "?") for r in want))
             if apply:
@@ -120,14 +139,33 @@ def run(cf: CF, spec: dict, apply: bool, create_zone: bool) -> int:
         wanted = set()
         for r in spec["dns"]:
             r = {"ttl": 1, "proxied": False, **r}
-            if r["name"] == "@":
-                r["name"] = name
-            elif not r["name"].endswith(name):
-                r["name"] = f"{r['name']}.{name}"
+            n = r["name"].rstrip(".")
+            r["name"] = name if n in ("@", name) else n if n.endswith("." + name) else f"{n}.{name}"
             k = record_key(r)
             wanted.add(k)
             cur = by_key.get(k)
             if cur is None:
+                old = next((x for kk, x in by_key.items() if kk[:2] == k[:2] and replaces(r, x)), None)
+                if old is not None:
+                    # A changed content: patch the record in place, never a second SPF/DMARC/DKIM or CNAME.
+                    wanted.add(record_key(old))
+                    changes += 1
+                    print(f"  dns ~ {r['type']} {r['name']}: content {record_key(old)[2][:50]} -> {r['content'][:50]}")
+                    if apply:
+                        cf.call("PATCH", f"/zones/{zid}/dns_records/{old['id']}", r)
+                    continue
+                same_name = [kk for kk in by_key if kk[:2] == k[:2] and kk not in wanted]
+                if same_name and r["type"] in ("A", "AAAA") and not replace:
+                    raise SystemExit(f"  dns {r['type']} {r['name']}: live has {[kk[2] for kk in same_name]}, the file "
+                                     f"{r['content']}. Adding would split traffic; rerun with --replace to change it")
+                if same_name and replace:
+                    old = by_key[same_name[0]]
+                    wanted.add(same_name[0])
+                    changes += 1
+                    print(f"  dns ~ {r['type']} {r['name']}: content {same_name[0][2]} -> {r['content']} (--replace)")
+                    if apply:
+                        cf.call("PATCH", f"/zones/{zid}/dns_records/{old['id']}", r)
+                    continue
                 changes += 1
                 print(f"  dns + {r['type']} {r['name']} {r['content'][:60]} proxied={r['proxied']}")
                 if apply:
@@ -152,12 +190,14 @@ def main() -> int:
     ap.add_argument("zone_file", type=Path)
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--create-zone", action="store_true")
+    ap.add_argument("--replace", action="store_true",
+                    help="an A/AAAA whose content changed replaces the live record of that name (otherwise: refuse)")
     a = ap.parse_args()
     token = os.environ.get("CLOUDFLARE_API_TOKEN")
     if not token:
         raise SystemExit("CLOUDFLARE_API_TOKEN is not set")
     spec = json.loads(a.zone_file.read_text())
-    return run(CF(token), spec, a.apply, a.create_zone)
+    return run(CF(token), spec, a.apply, a.create_zone, a.replace)
 
 
 if __name__ == "__main__":

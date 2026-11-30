@@ -17,19 +17,28 @@ managed per tunnel, see `cluster-config/infra/*/tunnel.yaml`.
 |---|---|
 | `settings` | `PATCH /zones/<id>/settings/<id>` when the live value differs |
 | `rulesets` | per phase, the zone entrypoint holds exactly the rules in the file (`PUT` replaces it). A rule added in the dashboard in one of these phases disappears on the next `--apply`, so add it to the file instead |
-| `dns` | creates a missing record (same type, name and content), fixes `proxied`/`ttl`/`priority`. It lists records that are in the zone but not in the file and never deletes them |
+| `dns` | creates a missing record (same type, name and content), fixes `proxied`/`ttl`/`priority`. A changed content patches the live record instead of adding a second one: always for CNAME and SPF/DMARC/DKIM TXT, for A/AAAA only with `--replace` (without it the script refuses, so traffic is never split over two origins). It lists records that are in the zone but not in the file and never deletes them |
 
 ## Run it
 
 ```bash
-set -a; . ~/.config/cloudflare/worldofnines.env; set +a   # zone edit on all of Mark's zones; valid until 2026-12-05
+set -a; . ~/.config/cloudflare/worldofnines.env; set +a   # see "Token" below
 cd ~/homelab
 python3 cloudflare/apply.py cloudflare/zones/westerweel.work.json          # plan only
 python3 cloudflare/apply.py cloudflare/zones/westerweel.work.json --apply  # then the plan must say 0 changes
 ```
 
-The script never prints the token. The read-only token in `read.env` is not
-enough: it can see the rules but not change them.
+The script never prints the token.
+
+**Token.** It needs, on the zones it manages: Zone Settings Edit, Zone WAF Edit
+(rate limiting), Transform Rules Edit, Cache Rules Edit (`http_request_cache_settings`),
+DNS Edit and Zone Read; for `--create-zone` also Zone Edit on the account plus
+`CLOUDFLARE_ACCOUNT_ID`. On 2026-11-30 the only such token is the one in
+`~/.config/cloudflare/worldofnines.env` (0600, not in git), valid until
+2026-12-05. A lasting token with these permissions has to come from Mark. Keep
+it in that file or next to it, and in OpenBao under `kv/westerweel/` like the
+other keys ([key-backups](key-backups.md)). The read-only token in `read.env`
+can see the rules but cannot change them.
 
 ## westerweel.work: what is set and why
 
