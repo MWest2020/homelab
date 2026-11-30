@@ -1,0 +1,14 @@
+[
+  {
+    "what": "cookie-vlaggen KC_AUTH_SESSION_HASH: mist HttpOnly",
+    "reason": "Keycloak sets KC_AUTH_SESSION_HASH readable by JavaScript on purpose: the login page's script compares it to notice that another tab changed the login session. It holds a hash of the auth session id (not the session itself), lives 60 seconds and is Secure. HttpOnly would break that script; rewriting the flag in front of Keycloak is not worth it.",
+    "decided": "2026-11-30, coding session, on Mark's 'go' for the security gaps"
+  },
+  {
+    "what": "TLS 1.2 accepteert",
+    "where": "Cloudflare edge-instellingen",
+    "reason": "On the Free plan Cloudflare refuses a custom cipher list ('Advanced Certificate Manager is required', code 1023). Modern clients get TLS 1.3 or ECDHE+AEAD; the weaker suites only serve clients that offer nothing better.",
+    "decided": "2026-11-30, default of homelab#106 until Mark chooses",
+    "issue": "https://github.com/MWest2020/homelab/issues/106"
+  }
+]

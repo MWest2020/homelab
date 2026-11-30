@@ -206,7 +206,7 @@ cd ~/homelab/tools/security-report
 ./run.sh collect
 ./run.sh report                              # everything, ~1.5 h (nuclei is most of it)
 ./run.sh plesk-reset                         # after a Plesk backoff, once the cause is fixed
-./run.sh report --skip zap,nuclei            # quick: logs, Cloudflare, headers, TLS, layer 2
+./run.sh report --skip zap,nuclei --no-digest   # quick: logs, Cloudflare, headers, TLS, layer 2; no digest line
 systemctl --user start security-report.service   # as the timer would
 journalctl --user -u security-report -n 50
 ls -l ~/.local/state/security-report/latest.html
@@ -220,6 +220,26 @@ findings. Each real one becomes an issue in the repo it belongs to, labelled
 issue**: describe the class and the fix, and keep the steps in the private
 report. Put the issue URL in `known-issues.json` (check id → URL) so the next
 report links it.
+
+## Accepted gaps
+
+A gap Mark decided to live with goes into `accepted-gaps.json`: the text it
+must contain (`what`, optionally `where`), the reason, who decided and when,
+and the `waiting-on-mark` issue if the decision is still his. The report then
+lists it under *Geaccepteerd* with that reason instead of under the open gaps.
+Cookie flags are one gap per cookie, so accepting one cookie never hides
+another. Remove the entry when the reason no longer holds.
+
+## TLDR in the daily digest
+
+Mark, 2026-11-30: the report's TLDR goes into the Monday digest. The weekly run
+appends 3–5 Dutch lines to `~/.local/state/experiments/digest-notes.md`
+(`SECREPORT_DIGEST_NOTES` overrides the path; `--no-digest` skips it): the
+findings and open gaps counted, the top three gaps (exposure before log coverage),
+and what changed since the previous report (gaps closed and new; numbers in a
+gap's text are ignored, so "4 of 7 days" and "5 of 7 days" count as the same gap).
+A second run on the same date does not append again. The coding session mails
+the digest; the tool still never mails.
 
 ## Private checks for open findings
 

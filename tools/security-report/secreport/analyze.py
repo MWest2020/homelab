@@ -9,6 +9,10 @@ from pathlib import Path
 from .config import EXCLUDED_HOSTS, SITES
 
 KNOWN_ISSUES = Path(__file__).resolve().parent.parent / "known-issues.json"
+# Gaps Mark (or a session on his behalf) decided to live with, each with the
+# reason. A gap matches when its text contains `what` (and its place `where`,
+# if given). They leave the gap list and go to their own section.
+ACCEPTED_GAPS = Path(__file__).resolve().parent.parent / "accepted-gaps.json"
 
 SEV = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
@@ -106,8 +110,8 @@ def gaps(l1: dict, l2: list[dict], traffic: dict, cf: dict) -> list[dict]:
             add(f"{h['site']}: ontbrekende headers {', '.join(h['missing'])}", WHERE.get(h["site"], h["url"]))
         if h.get("exposed_files"):
             add(f"{h['site']}: bestanden die niet publiek horen: {', '.join(h['exposed_files'])}", WHERE.get(h["site"], h["url"]))
-        if h.get("cookies"):
-            add(f"{h['site']}: cookie-vlaggen {'; '.join(h['cookies'])}", WHERE.get(h["site"], h["url"]))
+        for ck in h.get("cookies") or []:   # one gap per cookie, so accepting one doesn't hide another
+            add(f"{h['site']}: cookie-vlaggen {ck}", WHERE.get(h["site"], h["url"]))
         if h.get("banner"):
             add(f"{h['site']}: versie-/serverbanner {h['banner']}", WHERE.get(h["site"], h["url"]))
     weak: dict[tuple, list[str]] = {}
@@ -153,6 +157,28 @@ def gaps(l1: dict, l2: list[dict], traffic: dict, cf: dict) -> list[dict]:
                     add(f"Tunnel '{t['name']}' publiceert {i['hostname']}, dat niet in de scope van dit rapport staat",
                         "Cloudflare Zero Trust → Tunnels")
     return g
+
+
+def _accepted_rules() -> list[dict]:
+    try:
+        return json.loads(ACCEPTED_GAPS.read_text())
+    except (OSError, ValueError):
+        return []
+
+
+def split_accepted(gaps: list[dict], rules: list[dict] | None = None) -> tuple[list[dict], list[dict]]:
+    """(open gaps, accepted gaps). An accepted gap carries the rule's reason
+    and issue, so the report says why it is no longer on the list."""
+    rules = _accepted_rules() if rules is None else rules
+    open_, accepted = [], []
+    for g in gaps:
+        rule = next((r for r in rules if r["what"] in g["what"] and r.get("where", "") in g["where"]), None)
+        if rule is None:
+            open_.append(g)
+        else:
+            accepted.append({**g, "reason": rule["reason"], "decided": rule.get("decided", ""),
+                             "issue": rule.get("issue")})
+    return open_, accepted
 
 
 def questions(l2: list[dict], cf: dict) -> list[str]:

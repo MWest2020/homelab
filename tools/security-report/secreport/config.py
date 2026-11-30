@@ -16,6 +16,8 @@ STATE = Path(os.environ.get("SECREPORT_STATE", HOME / ".local/state/security-rep
 TOOLS = Path(os.environ.get("SECREPORT_TOOLS", HOME / ".local/share/security-report"))
 CACHE = STATE / "logs"           # collected request lines, one file per site per UTC day
 CF_ENV = HOME / ".config/cloudflare/read.env"     # CLOUDFLARE_READ_TOKEN (read-only)
+# The coding session's digest notes: the weekly run appends a short Dutch TLDR.
+DIGEST_NOTES = Path(os.environ.get("SECREPORT_DIGEST_NOTES", HOME / ".local/state/experiments/digest-notes.md"))
 BAO_ENV = HOME / ".config/security-report/bao.env"  # BAO_TOKEN, policy `security-report`
 
 # Every request we make carries this, so our own traffic can be told apart in
