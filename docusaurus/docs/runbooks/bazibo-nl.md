@@ -199,8 +199,8 @@ zone may get other nameservers, so always take them from the script's output.
    `python3 cloudflare/apply.py cloudflare/zones/bazibo.nl.json` prints (on 2026-11-30
    `jamie.ns.cloudflare.com` and `lennox.ns.cloudflare.com`).
 3. Wait for the zone to show `active` (`cloudflare/apply.py cloudflare/zones/bazibo.nl.json`
-   prints the status), then run the checks below. They must now show `server: cloudflare`
-   and the security headers. Load the app once in a browser: games, the QR transfer (camera)
+   prints the status), then run the checks below. When proxied they must now show
+   `server: cloudflare` and the security headers (in the DNS-only fallback of step 0 they look as before). Load the app once in a browser: games, the QR transfer (camera)
    and the activation call to `api.westerweel.work` must work with the CSP.
 4. Send a test mail from hallo@bazibo.nl and check `SPF: PASS` and `DKIM: PASS`.
 5. Then turn on DNSSEC in Cloudflare and add its DS record at Yourhosting.
