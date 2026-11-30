@@ -153,6 +153,61 @@ westerweel.work (Soverin). The test code is a real code. Revoke it afterwards:
 `ssh jumpy 'kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo revoke <code_id>'`, where
 the code id is printed by `mint`.
 
+## Cloudflare in front (prepared 2026-11-30, not active)
+
+Mark, 30 Nov 2026: if Plesk keeps blocking, move bazibo.nl's DNS to Cloudflare too. The
+zone is **prepared, not switched**: Mark switches the nameservers only after
+worldofnines.com works on Cloudflare. Hosting, mail and the Plesk deploy stay at
+Yourhosting. Cloudflare only proxies the site.
+
+The zone is `cloudflare/zones/bazibo.nl.json` in this repo, applied with
+`cloudflare/apply.py` (runbook [cloudflare-edge](cloudflare-edge.md)). Nameservers
+assigned on 2026-11-30: `jamie.ns.cloudflare.com`, `lennox.ns.cloudflare.com`.
+
+**Cloudflare deletes a Free zone that stays pending for 28 days**, so this one
+goes around 2026-12-28 if the switch hasn't happened. Recreate it with
+`cloudflare/apply.py cloudflare/zones/bazibo.nl.json --create-zone --apply`. A new
+zone may get other nameservers, so always take them from the script's output.
+
+| What | In the zone |
+|---|---|
+| `bazibo.nl`, `www` A/AAAA | proxied (orange) to the Plesk server |
+| `*`, `mail`, `smtp`, `imap`, `pop`, `pop3`, `webmail`, `autodiscover`, `autoconfig`, `ftp` | DNS-only, same addresses and TTL 600 as at Yourhosting |
+| MX, DMARC, `_domainkey`, `default._domainkey`, Google site verification | copied as they are, DNS-only |
+| SPF | `a` replaced by `ip4:92.63.174.175 ip6:2a05:…:2717`. Once the apex is proxied, `a` would point to Cloudflare and stop covering mail sent from the Plesk server |
+| DKIM | same key, with the stray spaces inside `p=` removed |
+| Settings | SSL Full (strict) (the Plesk Let's Encrypt cert covers bazibo.nl and www), Always HTTPS, min TLS 1.2, HSTS 1 year without subdomains, email obfuscation off (it would inject a script into the pages) |
+| Headers (Transform Rule) | CSP = the union of the pages' own meta CSPs plus `frame-ancestors 'none'`; nosniff, Referrer-Policy, `X-Frame-Options: DENY`, Permissions-Policy with camera and microphone for `self` (QR transfer, the papegaai game), `X-Powered-By` removed |
+| Cache | Cache Rule: no edge cache, so a Plesk deploy and the service worker update as they do today. Edge caching is a later choice |
+
+### Switching (Mark, later)
+
+0. **Ask Yourhosting about their firewall first.** Once the site is proxied, the shared
+   Plesk server sees Cloudflare's addresses as every visitor. A firewall that bans by IP
+   (the one that banned our scanner on 2026-11-25) would then ban a Cloudflare address, and
+   the site goes down for everyone routed through it. Ask Yourhosting support whether the
+   server trusts Cloudflare's IP ranges and takes the visitor from `CF-Connecting-IP`
+   (Plesk logs then keep the real IPs too). If not, switch with `bazibo.nl` and `www`
+   DNS-only (`"proxied": false` in the zone file, `--apply`) and decide on proxying
+   separately; the headers and HSTS from Cloudflare then do not apply yet.
+1. **DNSSEC first.** On 2026-11-30 the .nl registry held a DS for bazibo.nl
+   (`17191 13 2 …`, Yourhosting's key). Switching the nameservers while it is there makes
+   bazibo.nl SERVFAIL for validating resolvers (the same problem worldofnines.com had). In
+   Mijn Yourhosting turn DNSSEC off for bazibo.nl and wait until
+   `dig DS bazibo.nl @ns1.dns.nl +norec` returns no DS, plus one hour for the DS TTL.
+2. Set the nameservers at Yourhosting to the two that
+   `python3 cloudflare/apply.py cloudflare/zones/bazibo.nl.json` prints (on 2026-11-30
+   `jamie.ns.cloudflare.com` and `lennox.ns.cloudflare.com`).
+3. Wait for the zone to show `active` (`cloudflare/apply.py cloudflare/zones/bazibo.nl.json`
+   prints the status), then run the checks below. When proxied they must now show
+   `server: cloudflare` and the security headers (in the DNS-only fallback of step 0 they look as before). Load the app once in a browser: games, the QR transfer (camera)
+   and the activation call to `api.westerweel.work` must work with the CSP.
+4. Send a test mail from hallo@bazibo.nl and check `SPF: PASS` and `DKIM: PASS`.
+5. Then turn on DNSSEC in Cloudflare and add its DS record at Yourhosting.
+
+Rolling back means setting the Yourhosting nameservers again. Their Premium DNS zone is
+left as it is, so it still holds every record.
+
 ## Checks
 
 ```sh

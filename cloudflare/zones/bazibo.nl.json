@@ -1,0 +1,259 @@
+{
+  "zone": "bazibo.nl",
+  "settings": {
+    "ssl": "strict",
+    "always_use_https": "on",
+    "min_tls_version": "1.2",
+    "tls_1_3": "on",
+    "security_header": {
+      "strict_transport_security": {
+        "enabled": true,
+        "max_age": 31536000,
+        "include_subdomains": false,
+        "preload": false,
+        "nosniff": false
+      }
+    },
+    "email_obfuscation": "off",
+    "rocket_loader": "off",
+    "browser_cache_ttl": 0
+  },
+  "rulesets": {
+    "http_response_headers_transform": [
+      {
+        "description": "bazibo web app: security headers (CSP = the union of the pages' meta CSPs, plus frame-ancestors); hide the Plesk banner",
+        "expression": "(http.host in {\"bazibo.nl\" \"www.bazibo.nl\"})",
+        "action": "rewrite",
+        "action_parameters": {
+          "headers": {
+            "Content-Security-Policy": {
+              "operation": "set",
+              "value": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' https://api.westerweel.work/bazibo/activate; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+            },
+            "X-Content-Type-Options": {
+              "operation": "set",
+              "value": "nosniff"
+            },
+            "Referrer-Policy": {
+              "operation": "set",
+              "value": "strict-origin-when-cross-origin"
+            },
+            "X-Frame-Options": {
+              "operation": "set",
+              "value": "DENY"
+            },
+            "Permissions-Policy": {
+              "operation": "set",
+              "value": "accelerometer=(), camera=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(self), payment=(), usb=()"
+            },
+            "X-Powered-By": {
+              "operation": "remove"
+            }
+          }
+        },
+        "enabled": true
+      }
+    ],
+    "http_request_cache_settings": [
+      {
+        "description": "no edge cache yet: deploys (Plesk git pull) and the service worker stay as they are today",
+        "expression": "(http.host in {\"bazibo.nl\" \"www.bazibo.nl\"})",
+        "action": "set_cache_settings",
+        "action_parameters": {
+          "cache": false
+        },
+        "enabled": true
+      }
+    ]
+  },
+  "dns": [
+    {
+      "type": "A",
+      "name": "@",
+      "content": "92.63.174.175",
+      "proxied": true
+    },
+    {
+      "type": "AAAA",
+      "name": "@",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "proxied": true
+    },
+    {
+      "type": "A",
+      "name": "www",
+      "content": "92.63.174.175",
+      "proxied": true
+    },
+    {
+      "type": "AAAA",
+      "name": "www",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "proxied": true
+    },
+    {
+      "type": "A",
+      "name": "*",
+      "content": "92.63.174.175",
+      "ttl": 600
+    },
+    {
+      "type": "AAAA",
+      "name": "*",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "ttl": 600
+    },
+    {
+      "type": "A",
+      "name": "mail",
+      "content": "92.63.174.175",
+      "ttl": 600
+    },
+    {
+      "type": "AAAA",
+      "name": "mail",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "ttl": 600
+    },
+    {
+      "type": "A",
+      "name": "smtp",
+      "content": "92.63.174.175",
+      "ttl": 600
+    },
+    {
+      "type": "AAAA",
+      "name": "smtp",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "ttl": 600
+    },
+    {
+      "type": "A",
+      "name": "imap",
+      "content": "92.63.174.175",
+      "ttl": 600
+    },
+    {
+      "type": "AAAA",
+      "name": "imap",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "ttl": 600
+    },
+    {
+      "type": "A",
+      "name": "pop",
+      "content": "92.63.174.175",
+      "ttl": 600
+    },
+    {
+      "type": "AAAA",
+      "name": "pop",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "ttl": 600
+    },
+    {
+      "type": "A",
+      "name": "pop3",
+      "content": "92.63.174.175",
+      "ttl": 600
+    },
+    {
+      "type": "AAAA",
+      "name": "pop3",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "ttl": 600
+    },
+    {
+      "type": "A",
+      "name": "webmail",
+      "content": "92.63.174.175",
+      "ttl": 600
+    },
+    {
+      "type": "AAAA",
+      "name": "webmail",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "ttl": 600
+    },
+    {
+      "type": "A",
+      "name": "autodiscover",
+      "content": "92.63.174.175",
+      "ttl": 600
+    },
+    {
+      "type": "AAAA",
+      "name": "autodiscover",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "ttl": 600
+    },
+    {
+      "type": "A",
+      "name": "autoconfig",
+      "content": "92.63.174.175",
+      "ttl": 600
+    },
+    {
+      "type": "AAAA",
+      "name": "autoconfig",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "ttl": 600
+    },
+    {
+      "type": "A",
+      "name": "ftp",
+      "content": "92.63.174.175",
+      "ttl": 600
+    },
+    {
+      "type": "AAAA",
+      "name": "ftp",
+      "content": "2a05:1500:702:5:1c00:e8ff:fe00:2717",
+      "ttl": 600
+    },
+    {
+      "type": "MX",
+      "name": "@",
+      "content": "primary.yourfilter.nl",
+      "priority": 10,
+      "ttl": 600
+    },
+    {
+      "type": "MX",
+      "name": "@",
+      "content": "fallback.yourfilter.nl",
+      "priority": 20,
+      "ttl": 600
+    },
+    {
+      "type": "TXT",
+      "name": "@",
+      "content": "v=spf1 include:_spf.yourfilter.nl mx ip4:92.63.174.175 ip6:2a05:1500:702:5:1c00:e8ff:fe00:2717 ~all",
+      "ttl": 3600
+    },
+    {
+      "type": "TXT",
+      "name": "@",
+      "content": "google-site-verification=fMtVpxUDHceTiNswy5-Qu_hg1CLQnIM4HIuG97vxK5A",
+      "ttl": 3600
+    },
+    {
+      "type": "TXT",
+      "name": "_dmarc",
+      "content": "v=DMARC1; p=none; rua=mailto:hallo@bazibo.nl",
+      "ttl": 3600
+    },
+    {
+      "type": "TXT",
+      "name": "_domainkey",
+      "content": "o=-",
+      "ttl": 3600
+    },
+    {
+      "type": "TXT",
+      "name": "default._domainkey",
+      "content": "v=DKIM1; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7FSQ9IGqQnDzx65lVtFBO5M+brVzVogmJkr0xZo/C1mD1NUC5IbRGQBeTVk2y0UsaIE6VvL1xg3zBTxkqEd3a0BQVI3Ta1AzVlUoQk8cKEi8EyxESvPPQR828Ix4N7o5qnFR2glNbApwOx9HqQpqz5Tmw4rkP4+yFrfmQBUMGcuChcAXVnpmPfOpockjqBg5BDnpvC2Hp5kjk16yQJad6iDZwVluBWDII4ow2OV9vdngFwYwri+4MRl797bGMs5wVlniWdmoRgGXtXX9MmRKVPc49l7yvfaNNFqBqNoCXTFbgJPT6wpBVMTWpGnFVt79UsbOET0zazR3yTEfGVJhcwIDAQAB;",
+      "ttl": 3600
+    }
+  ]
+}
