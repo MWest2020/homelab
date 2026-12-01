@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
-# Switch Bazibo's code mails from the interim Soverin path to Yourhosting's
-# outgoing server mail.yourhosting.nl:465 (implicit TLS) as hallo@bazibo.nl.
+# Switch Bazibo's code mails between Soverin (the default since 1 Dec 2026)
+# and Yourhosting's outgoing server mail.yourhosting.nl:465 (implicit TLS) as
+# hallo@bazibo.nl.
 #
-# Interim (since 27 Nov 2026): no NETNL_BAZIBO_SMTP_HOST, so the code mail
-# leaves through Soverin as "Bazibo <mark@westerweel.work>" with
-# Reply-To hallo@bazibo.nl (ConfigMap). This script writes the whole Bazibo
+# Default (--rollback, since 1 Dec 2026): no NETNL_BAZIBO_SMTP_HOST, so the
+# code mail leaves through Soverin as "Bazibo <mark@westerweel.work>" with
+# Reply-To hallo@bazibo.nl (ConfigMap). Yourhosting's relay was dropped on
+# 1 Dec 2026: its shared outbound IP was on Spamhaus and Outlook/Hotmail
+# rejected buyers' codes. Switching back to it therefore needs --force.
+#
+# The switch writes the whole Bazibo
 # relay into the Secret netnl-bridge in ONE merge patch (host, port, mode,
 # username, password, From), so startup never sees a half-written relay
 # (internetnl-cli refuses that), then restarts the Deployment. The password
 # comes from OpenBao (kv/westerweel/bazibo-mail) on jumpy and travels on
 # stdin; nothing is printed.
 #
-#   scripts/switch-bazibo-smtp.sh             # switch (needs a login-ok from check-bazibo-smtp.sh --login, < 24 h)
-#   scripts/switch-bazibo-smtp.sh --rollback  # back to the interim Soverin path
-#
-#   --force skips the login-ok check (only after a deliberate decision).
+#   scripts/switch-bazibo-smtp.sh --rollback  # code mail via Soverin (the default)
+#   scripts/switch-bazibo-smtp.sh --force     # to Yourhosting: only after a deliberate
+#                                             # decision (Spamhaus); still needs a login-ok
+#                                             # from check-bazibo-smtp.sh --login (< 24 h)
 #
 # Runbook: docusaurus/docs/runbooks/bazibo-nl.md, "Bazibo code mail from netnl".
 set -euo pipefail
@@ -25,13 +30,20 @@ for arg in "$@"; do
     case "$arg" in
         --rollback) MODE=rollback ;;
         --force) FORCE=1 ;;
-        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
         *) echo "unknown argument: $arg" >&2; exit 64 ;;
     esac
 done
 
-OK=${XDG_STATE_HOME:-$HOME/.local/state}/check-bazibo-smtp/mail.yourhosting.nl.login-ok
 if [ "$MODE" = switch ] && [ "$FORCE" != 1 ]; then
+    echo "refused: Yourhosting's relay was dropped on 2026-12-01 (outbound IP on Spamhaus," >&2
+    echo "Outlook/Hotmail rejected buyers' codes). Code mail stays on Soverin." >&2
+    echo "Back to it only after a deliberate decision: $0 --force (runbook bazibo-nl)." >&2
+    exit 5
+fi
+
+OK=${XDG_STATE_HOME:-$HOME/.local/state}/check-bazibo-smtp/mail.yourhosting.nl.login-ok
+if [ "$MODE" = switch ]; then
     if [ ! -f "$OK" ] || [ $(( $(date +%s) - $(stat -c %Y "$OK") )) -gt 86400 ]; then
         echo "refused: no successful 'scripts/check-bazibo-smtp.sh --login' in the last 24 h." >&2
         echo "Switching to a relay that refuses the login would leave every code mail undelivered." >&2

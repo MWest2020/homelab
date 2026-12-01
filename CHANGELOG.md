@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-01 — Bazibo-codemail weer via Soverin (Yourhosting-relay op Spamhaus)
+
+### Wat & waarom
+- De relay van Yourhosting (`mail.yourhosting.nl`, uitgaand IP `185.223.33.29`) stond op
+  Spamhaus; Outlook/Hotmail weigerde op 1 dec de codes van twee kopers (550 5.7.1). Mark:
+  "ja, stuur via soverin en doe het structureel".
+- `NETNL_BAZIBO_SMTP_*` uit het Secret `netnl-bridge` gehaald (`scripts/switch-bazibo-smtp.sh
+  --rollback`); de codemail gaat via Soverin als `Bazibo <mark@westerweel.work>`, Reply-To
+  blijft `hallo@bazibo.nl` (ConfigMap). Test-code naar Mark gemaild en ingetrokken.
+- `switch-bazibo-smtp.sh` weigert terug naar Yourhosting zonder `--force`. Runbook
+  `bazibo-nl`: huidige route, het incident, bounces, en de latere stap "hallo@bazibo.nl via
+  Soverin" (SPF/DKIM bij de Cloudflare-DNS-verhuizing). De mailbox-credentials blijven in
+  OpenBao (dmarc-watch leest hallo@bazibo.nl).
+
 ## 2026-11-27 (4) — netnl naar sha-72778f5: mail logt in met precies één AUTH
 
 ### Wat & waarom

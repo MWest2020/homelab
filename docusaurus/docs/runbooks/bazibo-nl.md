@@ -21,7 +21,7 @@ own domain. Nothing here runs on the homelab cluster; this page says where it do
 | Redirects | HTTP → HTTPS (301), `www` → `bazibo.nl` (301, "Voorkeursdomein") | Plesk hosting settings |
 | Mail | MX `primary/fallback.yourfilter.nl` → Plesk; **hallo@bazibo.nl** is a mailbox (1 GB, since 2026-11-28) that also forwards to mark@westerweel.work, with alias **hello@bazibo.nl** (Plesk: Mail → hallo@bazibo.nl → E-mailaliassen, added 2026-11-09) | tested 2026-11-09 |
 | DKIM / DMARC | signing on in Plesk (selector `default`); `_dmarc`, `_domainkey` and `default._domainkey` published | `default._domainkey` seen in DNS on 2026-11-27 (below) |
-| Code mails (netnl) | the netnl facade mails Bazibo unlock codes as `hallo@bazibo.nl` via `mail.yourhosting.nl:465` (since 2026-11-28) | [below](#bazibo-code-mail-from-netnl) |
+| Code mails (netnl) | the netnl facade mails Bazibo unlock codes via Soverin as `Bazibo <mark@westerweel.work>`, Reply-To `hallo@bazibo.nl` (since 2026-12-01; Yourhosting's relay is on Spamhaus) | [below](#bazibo-code-mail-from-netnl) |
 | Second copy of the site | GitHub Pages `https://mwest2020.github.io/bazibo/` (CI in the repo) | independent of Yourhosting |
 
 The provider's placeholder page is kept in `httpdocs/_yourhosting-default/` (no longer served).
@@ -76,25 +76,38 @@ those mails must come from **hallo@bazibo.nl**. Only the code mail uses this ide
 netnl supporter-key mail, the operator notification and the watch alert stay on the bridge's
 `NETNL_SMTP_*` (Soverin, mark@westerweel.work).
 
-### Now: mail.yourhosting.nl:465, From `Bazibo <hallo@bazibo.nl>` (since 2026-11-28)
+### Now: Soverin as `Bazibo <mark@westerweel.work>` (since 2026-12-01)
 
-- `NETNL_BAZIBO_SMTP_HOST=mail.yourhosting.nl`, port 465, mode `ssl` (implicit TLS), login
-  and From `hallo@bazibo.nl` (password from OpenBao `kv/westerweel/bazibo-mail`), all in the
-  Secret `netnl-bridge`, written by `scripts/switch-bazibo-smtp.sh`.
-- `mail.yourhosting.nl` is the outgoing server Plesk itself names for the address (Mail →
-  E-mailadressen → *Instellingen mailprogramma*). It is Yourhosting's mail proxy
-  (`mail-yourhosting.prx.route25.eu`, 109.106.178.x / 109.106.179.x), **not** web-1066.
-- **Not `mail.bazibo.nl:587`.** That name points at web-1066 (92.63.174.175), which rejects
-  465/587/993 from outside (ICMP "prohibited", seen on 2026-11-28 from a GitHub runner and
-  over IPv6 from agent-lxc). The first design aimed there and could never have worked.
-- Test on 2026-11-28 (ref `test-hallo-20261128`, revoked afterwards): delivered via
-  `se17-yh.route25.eu`, `From: Bazibo <hallo@bazibo.nl>`, `Reply-To: hallo@bazibo.nl`,
-  `dkim=pass header.d=bazibo.nl`, `spf=pass`, `dmarc=pass`.
-- The mailbox keeps a copy of every forwarded mail (forwarding stays on), so empty it now
-  and then via webmail; 1 GB is plenty for years of code mails and DMARC reports.
+- No `NETNL_BAZIBO_SMTP_*` in the Secret `netnl-bridge`, so the code mail goes through the
+  bridge relay `NETNL_SMTP_*`: `smtp.soverin.net:587` (STARTTLS), login and envelope
+  sender `mark@westerweel.work`. `From: Bazibo <mark@westerweel.work>` (the display name
+  is internetnl-cli's default, `NETNL_BAZIBO_SMTP_FROM_NAME` overrides it),
+  `Reply-To: hallo@bazibo.nl` (`NETNL_BAZIBO_MAIL_REPLY_TO` in the ConfigMap), so buyers
+  still reply to Bazibo. SPF, DKIM and DMARC pass for westerweel.work.
+- Switched on 2026-12-01 with `scripts/switch-bazibo-smtp.sh --rollback` (Mark: "ja, stuur
+  via soverin en doe het structureel"). Checked from the pod: the relay resolves to the
+  bridge's, From name `Bazibo`, Reply-To `hallo@bazibo.nl`. Test code (ref
+  `test-relay-20261201`) mailed to Mark and revoked.
+- The Yourhosting mailbox credentials stay in OpenBao `kv/westerweel/bazibo-mail`: the
+  DMARC report check (`dmarc-watch`, dotfiles) reads hallo@bazibo.nl over IMAP. They are
+  just no longer used for sending.
+- Bounces of a code mail now go to the envelope sender, `mark@westerweel.work`, not to
+  hallo@bazibo.nl. See "Bounces" below.
 
-Rollback to the old interim (Soverin as `Bazibo <mark@westerweel.work>`, Reply-To
-hallo@bazibo.nl from the ConfigMap): `scripts/switch-bazibo-smtp.sh --rollback`.
+### Why not Yourhosting's relay (incident 2026-12-01)
+
+From 2026-11-28 to 2026-12-01 the code mail went out as `hallo@bazibo.nl` via
+`mail.yourhosting.nl:465` (details in the git history of this page). That relay is shared, and its
+outbound IP `185.223.33.29` landed on a Spamhaus blocklist. On 2026-12-01 Outlook/Hotmail/Live
+rejected two buyers' codes (`550 5.7.1`, 12:52 and 13:10). The bounces went to
+hallo@bazibo.nl. `netnl-bazibo-watch` did not notice: it only checks that the relay **accepted**
+the mail, and it had. Both codes were resent by hand via Soverin, and the same day the code mail
+moved to Soverin for good. We cannot get a shared relay's IP off a blocklist ourselves, so going
+back to Yourhosting is not a fix. Sending as hallo@bazibo.nl again goes through Soverin instead
+(see "Later: hallo@bazibo.nl via Soverin").
+
+`scripts/switch-bazibo-smtp.sh` (towards Yourhosting) now refuses without `--force`, so this
+cannot be undone by accident.
 
 ### Why Yourhosting looked unreachable (25-28 Nov 2026)
 
@@ -122,36 +135,74 @@ so Proxmox writes `IPv6AcceptRA = false`; the cluster pods have no IPv6 route.
 
 ### Switch, verify, roll back
 
-The switch, from agent-lxc in the root of the homelab repo (done on 2026-11-28):
+The code mail's relay lives only in the Secret `netnl-bridge` (never in git). Two scripts,
+from agent-lxc in the root of the homelab repo:
 
 ```sh
-scripts/check-bazibo-smtp.sh --login   # ONE connection: reachable, TLS, one login
-scripts/switch-bazibo-smtp.sh          # one Secret patch + rollout restart
+scripts/switch-bazibo-smtp.sh --rollback   # code mail via Soverin (the state since 2026-12-01)
+scripts/switch-bazibo-smtp.sh --force      # back to Yourhosting's relay: only after a deliberate decision (Spamhaus, above)
 ```
 
+- `--rollback` deletes `NETNL_BAZIBO_SMTP_*` from the Secret in one merge patch and
+  restarts the Deployment (Recreate: a few seconds without the facade).
+- Without `--rollback`, the script writes `NETNL_BAZIBO_SMTP_HOST/PORT/MODE/USERNAME/PASSWORD/FROM`
+  for mail.yourhosting.nl in one merge patch, with the password from OpenBao on jumpy over
+  stdin. It refuses without `--force` (Spamhaus), and even with it without a successful
+  `scripts/check-bazibo-smtp.sh --login` in the last 24 h.
 - `check-bazibo-smtp.sh` makes exactly one IPv4 connection from inside the netnl pod, with
-  one `AUTH PLAIN` under `--login`. It reads the credentials before it connects. It refuses
-  to run again for the same host within 6 hours (the guard lives on agent-lxc only). **Never loop it.** Yourhosting's
-  firewalls block us for repeated connections.
-- `switch-bazibo-smtp.sh` writes `NETNL_BAZIBO_SMTP_HOST/PORT/MODE/USERNAME/PASSWORD/FROM`
-  into the Secret `netnl-bridge` in one merge patch. The password comes from OpenBao on
-  jumpy over stdin. It refuses without a successful `--login` check in the last 24 h.
-  Back to Soverin: `scripts/switch-bazibo-smtp.sh --rollback`.
+  one `AUTH PLAIN` under `--login`, and refuses to run again for the same host within
+  6 hours. **Never loop it**: Yourhosting's firewalls block us for repeated connections.
+
+Check which relay the running pod uses (names only, never values):
+
+```sh
+ssh jumpy 'kubectl -n netnl exec deploy/netnl -- sh -c "env | cut -d= -f1 | grep -E ^NETNL_BAZIBO_ | sort"'
+```
+
+Via Soverin this lists no `NETNL_BAZIBO_SMTP_*`, only `NETNL_BAZIBO_MAIL_REPLY_TO` and the
+other Bazibo keys.
 
 Verify with one hand-issued code. It is mailed to Mark and never shown:
 
 ```sh
-ssh jumpy 'kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo mint --mail mark@westerweel.work --ref test-mailfrom-<yyyymmdd-hhmm>'
+ssh jumpy 'kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo mint --mail mark@westerweel.work --ref test-relay-<yyyymmdd-hhmm>'
 ```
 
 The ref is the idempotency key: a repeated ref mails nothing, so use a new one per test.
-The mail lands in Mark's Soverin mailbox (and in Gmail if that fetches it). View the source
-(Gmail: *Show original*). It should show `From: Bazibo <hallo@bazibo.nl>`,
-`Reply-To: hallo@bazibo.nl`, and `SPF: PASS` and `DKIM: PASS` with domain bazibo.nl. During
-the interim it shows `From: Bazibo <mark@westerweel.work>` with SPF and DKIM for
-westerweel.work (Soverin). The test code is a real code. Revoke it afterwards:
+The mail lands in Mark's Soverin mailbox. View the source. Via Soverin it should show
+`From: Bazibo <mark@westerweel.work>`, `Reply-To: hallo@bazibo.nl`, and SPF and DKIM pass
+for westerweel.work. The test code is a real code. Revoke it afterwards:
 `ssh jumpy 'kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo revoke <code_id>'`, where
-the code id is printed by `mint`.
+the code id is printed by `mint` (check with `netnl-admin bazibo show <code_id>`).
+
+### Bounces
+
+A relay that accepts a mail does not mean the mail was delivered. `netnl-bazibo-watch`
+only sees what the relay said, so a rejection by the recipient's server (a bounce, DSN)
+needs its own watcher. Via Soverin the bounce goes to the envelope sender,
+`mark@westerweel.work`. Bounces from the Yourhosting period went to hallo@bazibo.nl.
+The bounce watcher is described in the next PR (follow-up of 2026-12-01).
+
+### Later: hallo@bazibo.nl via Soverin (not done)
+
+To send the code mail as `hallo@bazibo.nl` again without Yourhosting's relay, Soverin has
+to be allowed to send for bazibo.nl. This fits the move of bazibo.nl's DNS to Cloudflare
+(below), and can be done in the same zone file:
+
+1. Add bazibo.nl as a domain in Mark's Soverin account (Soverin asks for a verification
+   TXT record). Soverin only allows a From of a domain it knows.
+2. SPF: `include:soverin.net` in the bazibo.nl SPF record, next to the Yourhosting entries
+   (`cloudflare/zones/bazibo.nl.json`). Stay under 10 DNS lookups.
+3. DKIM: publish the DKIM record(s) Soverin gives for bazibo.nl. Soverin uses its own
+   selector names, so this sits next to Plesk's `default._domainkey`, not instead of it.
+4. Put `NETNL_BAZIBO_SMTP_FROM=hallo@bazibo.nl` in the Secret `netnl-bridge`, without any
+   other `NETNL_BAZIBO_SMTP_*` key. internetnl-cli then keeps the bridge relay (Soverin) and
+   uses that address as From **and** envelope sender. Restart the Deployment. Test with one
+   code to Mark: `From: Bazibo <hallo@bazibo.nl>`, SPF/DKIM/DMARC pass for bazibo.nl.
+   Back: delete that one key and restart.
+5. Bounces then go to hallo@bazibo.nl, where the bounce watcher reads them.
+
+Not now: Mark decides on the DNS move first (Cloudflare section, "Switching").
 
 ## Cloudflare in front (prepared 2026-11-30, not active)
 
