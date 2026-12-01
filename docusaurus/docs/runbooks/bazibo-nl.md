@@ -180,9 +180,43 @@ the code id is printed by `mint` (check with `netnl-admin bazibo show <code_id>`
 
 A relay that accepts a mail does not mean the mail was delivered. `netnl-bazibo-watch`
 only sees what the relay said, so a rejection by the recipient's server (a bounce, DSN)
-needs its own watcher. Via Soverin the bounce goes to the envelope sender,
-`mark@westerweel.work`. Bounces from the Yourhosting period went to hallo@bazibo.nl.
-A bounce watcher for hallo@bazibo.nl is planned (follow-up of 2026-12-01).
+needs its own watcher.
+
+**bounce-watch** (dotfiles `bin/bounce-watch.py`, systemd user timer `bounce-watch.timer` on
+agent-lxc, every 30 minutes) reads the DSNs in **hallo@bazibo.nl** over IMAP:
+
+- For each bounced code mail: a `LET OP` line in `~/.local/state/experiments/digest-notes.md`
+  (so it is in Mark's daily digest) and one Ratatoskr ping to Mark. The recipient is masked
+  (`l*****@live.nl`) and the code never appears: only the DSN and the original's headers are read.
+- It **never resends**. Mark approves a resend; then one new code goes out by hand via the
+  normal path (`netnl-admin bazibo mint --mail <buyer> --ref <txn>-resend1`, which now goes via
+  Soverin), and the old code id is revoked.
+- Processed bounces move to the IMAP folder `Bounces` in hallo@bazibo.nl. A bounce that is
+  not a code mail gets only a digest line.
+- Check it: `systemctl --user list-timers bounce-watch.timer`,
+  `journalctl --user -u bounce-watch -n 20`, or `bounce-watch.py --dry-run` (read-only).
+  A failed IMAP connect or login writes one digest line and pauses 6 hours (a Yourhosting ban
+  would also stop dmarc-watch). A DSN without the original is pinged as "origineel onbekend".
+
+**Gap: bounces of the Soverin route.** Since 2026-12-01 the code mail's envelope sender is
+`mark@westerweel.work`, so a bounce lands in Mark's own Soverin mailbox, not in
+hallo@bazibo.nl. bounce-watch does not see it. Mark does see it in his inbox (as he did with
+the forwarded bounces on 2026-12-01). Ways to close the gap, best first:
+
+1. **Send as hallo@bazibo.nl via Soverin** ("Later" below). From and envelope sender both
+   become hallo@bazibo.nl, so bounces land where bounce-watch reads. This is the structural
+   fix and comes with the Cloudflare DNS move.
+2. **Read-only IMAP on Mark's Soverin mailbox.** OpenBao `kv/westerweel/soverin` holds a
+   read-only login. bounce-watch would search only DSNs and never flag, move or delete
+   anything. This needs Mark's explicit OK, because it reads his personal mailbox (issue #112).
+3. **A Soverin filter** that redirects DSNs about "Bazibo-code" to hallo@bazibo.nl. Beware of a
+   loop: hallo@bazibo.nl forwards everything back to mark@westerweel.work, so the filter
+   must skip mail that came in via hallo@bazibo.nl (`Delivered-To`/`X-Original-To`).
+
+A separate envelope sender (From mark@westerweel.work, envelope hallo@bazibo.nl) is no shortcut.
+Soverin refuses a From outside the account (seen 2026-11-27) and most likely the same envelope
+sender (not tested, to avoid failed sends). Even if it were accepted, SPF for bazibo.nl would
+fail from Soverin's IPs until step 1's SPF include exists. internetnl-cli has no setting for it either.
 
 ### Later: hallo@bazibo.nl via Soverin (not done)
 
@@ -201,7 +235,7 @@ to be allowed to send for bazibo.nl. This fits the move of bazibo.nl's DNS to Cl
    uses that address as From **and** envelope sender. Restart the Deployment. Test with one
    code to Mark: `From: Bazibo <hallo@bazibo.nl>`, SPF/DKIM/DMARC pass for bazibo.nl.
    Back: delete that one key and restart.
-5. Bounces then go to hallo@bazibo.nl, where the (planned) bounce watcher reads them.
+5. Bounces then go to hallo@bazibo.nl, where bounce-watch reads them ("Bounces" above).
 6. DMARC reports will then show Soverin's sending IPs: add them to `SEED_IPS` in dmarc-watch
    (dotfiles), or it warns about an unknown IP once per IP.
 
