@@ -21,7 +21,7 @@ own domain. Nothing here runs on the homelab cluster; this page says where it do
 | Redirects | HTTP → HTTPS (301), `www` → `bazibo.nl` (301, "Voorkeursdomein") | Plesk hosting settings |
 | Mail | MX `primary/fallback.yourfilter.nl` → Plesk; **hallo@bazibo.nl** is a mailbox (1 GB, since 2026-11-28) that also forwards to mark@westerweel.work, with alias **hello@bazibo.nl** (Plesk: Mail → hallo@bazibo.nl → E-mailaliassen, added 2026-11-09). The mailbox keeps a copy of every forwarded mail, so empty it now and then via webmail; 1 GB is plenty for years of DMARC reports and bounces | tested 2026-11-09 |
 | DKIM / DMARC | signing on in Plesk (selector `default`); `_dmarc`, `_domainkey` and `default._domainkey` published | `default._domainkey` seen in DNS on 2026-11-27 (below) |
-| Code mails (netnl) | the netnl facade mails Bazibo unlock codes via Soverin as `Bazibo <mark@westerweel.work>`, Reply-To `hallo@bazibo.nl` (since 2026-12-01; Yourhosting's relay is on Spamhaus) | [below](#bazibo-code-mail-from-netnl) |
+| Code mails (netnl) | the code is shown on the claim page right after payment (since 2026-12-01, [below](#the-code-on-screen-after-payment-claim-page-since-2026-12-01)), and the netnl facade mails Bazibo unlock codes via Soverin as `Bazibo <mark@westerweel.work>`, Reply-To `hallo@bazibo.nl` (since 2026-12-01; Yourhosting's relay is on Spamhaus) | [below](#bazibo-code-mail-from-netnl) |
 | Second copy of the site | GitHub Pages `https://mwest2020.github.io/bazibo/` (CI in the repo) | independent of Yourhosting |
 
 The provider's placeholder page is kept in `httpdocs/_yourhosting-default/` (no longer served).
@@ -176,9 +176,47 @@ for westerweel.work. The test code is a real code. Revoke it afterwards:
 `ssh jumpy 'kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo revoke <code_id>'`, where
 the code id is printed by `mint` (check with `netnl-admin bazibo show <code_id>`).
 
+### The code on screen after payment (claim page, since 2026-12-01)
+
+Mark, 1 Dec 2026, after a code mail bounced on a full Gmail inbox (`452 4.2.2 over quota`,
+which no relay can get past): "die moet 100% een code krijgen". **Codes are also shown after
+payment**, so the mail is no longer the only way a buyer gets one.
+
+- The live Payment Link (`plink_1UgOXDE8wmN9kKdgjdTnOUFc`) redirects after checkout to
+  `https://api.westerweel.work/bazibo/claim?session_id={CHECKOUT_SESSION_ID}`. The page asks
+  Stripe whether that session is a paid purchase of our link and price, and shows the code:
+  an "Ontgrendel Bazibo / Unlock Bazibo" button, the QR, the code as text and "we also mailed
+  it to you", in Dutch and English. Unknown, foreign or unpaid sessions get a page without a
+  code.
+- Page and mail always carry the **same** code: both key on the Checkout Session id. A hand
+  resend (`--ref <session>-resend1`, below) is what the page shows from then on, unless it is
+  revoked.
+- It needs `NETNL_STRIPE_API_KEY` in the Secret `netnl-bridge` (Checkout Sessions read) and
+  `NETNL_STRIPE_PRICE_ID` in the ConfigMap. Details: internetnl-cli
+  `docs/how-to/supporter-webhook.md`, "The claim page".
+- A buyer whose mail bounced, or who closed the tab, can be sent their claim link:
+  `https://api.westerweel.work/bazibo/claim?session_id=<cs_live_…>` (session id from the
+  Stripe Dashboard, Payments → the payment → Checkout Session, or from the bounce's
+  `bazibo_issuance` row). Do not put a code in a mail by hand: the link shows it.
+- The link works for every past purchase. It is a bearer link: whoever has it sees the code.
+  The device limit (10) still applies.
+
+Check it (one request, no code in the output):
+
+```sh
+curl -s -o /dev/null -w '%{http_code} %header{cache-control}\n' \
+  'https://api.westerweel.work/bazibo/claim?session_id=cs_live_doesnotexist'   # 404 no-store
+```
+
+Point the link at the page again (only if someone changed it in the Dashboard), from
+internetnl-cli with the live key: `STRIPE_API_KEY=… uv run netnl-stripe-setup
+--claim-redirect-only plink_1UgOXDE8wmN9kKdgjdTnOUFc`. It touches only that link.
+
 ### Bounces
 
-A relay that accepts a mail does not mean the mail was delivered. `netnl-bazibo-watch`
+A relay that accepts a mail does not mean the mail was delivered. Since 2026-12-01 a bounce
+no longer means the buyer has no code: they saw it on the claim page right after paying
+(above), and their claim link still shows it. `netnl-bazibo-watch`
 only sees what the relay said, so a rejection by the recipient's server (a bounce, DSN)
 needs its own watcher.
 
@@ -204,7 +242,8 @@ agent-lxc, every 30 minutes) reads DSNs in two mailboxes:
   `_BAZIBO_SUBJECT` in internetnl-cli `src/netnl/mail.py`; change both together.
 - It **never resends**. Mark approves a resend; then one new code goes out by hand via the
   normal path (`netnl-admin bazibo mint --mail <buyer> --ref <txn>-resend1`, which now goes via
-  Soverin), and the old code id is revoked.
+  Soverin), and the old code id is revoked. For a Stripe purchase the claim link (above) is the
+  first answer: it needs no new code and no working mailbox.
 - In hallo@bazibo.nl a bounce that is not a code mail gets only a digest line, and a DSN
   without the original is pinged as "origineel onbekend".
 - Check it: `systemctl --user list-timers bounce-watch.timer`,
