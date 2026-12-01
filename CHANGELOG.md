@@ -3,7 +3,7 @@
 ## 2026-12-01 (2) — Bazibo: bounce-watch voor codemails
 
 ### Wat & waarom
-- Runbook `bazibo-nl`, "Bounces": de nieuwe bounce-watch (dotfiles, elk kwartier op
+- Runbook `bazibo-nl`, "Bounces": de nieuwe bounce-watch (dotfiles, elk half uur op
   agent-lxc) leest DSN's in hallo@bazibo.nl en meldt een niet-afgeleverde codemail in de
   digest en met één ping, zonder code en zonder automatisch opnieuw te versturen.
 - Het gat van de Soverin-route (bounces naar mark@westerweel.work) staat erin, met drie

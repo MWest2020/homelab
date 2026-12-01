@@ -20,7 +20,7 @@ phases:
       - {item: "Weekly security report: accepted gaps with a reason, and a Dutch TLDR appended to the daily digest", status: done, evidence: "https://github.com/MWest2020/homelab/pull/109"}
       - {item: "bazibo.nl on Cloudflare: zone prepared and its DNS checked against the old name servers (pending, not switched; Mark switches the name servers after worldofnines.com works, DNSSEC off first)", status: open, evidence: "https://github.com/MWest2020/homelab/pull/108"}
       - {item: "Bazibo code mail off the blocklisted Yourhosting relay (Spamhaus, 1 Dec 2026): via Soverin as Bazibo <mark@westerweel.work>, Reply-To hallo@bazibo.nl, test code delivered and revoked", status: done, evidence: "https://github.com/MWest2020/homelab/pull/111"}
-      - {item: "Bounced code mails are noticed: bounce-watch on hallo@bazibo.nl every 15 min, digest line + ping, no auto-resend", status: done, evidence: "https://github.com/MWest2020/dotfiles/pull/3"}
+      - {item: "Bounced code mails are noticed: bounce-watch on hallo@bazibo.nl every 30 min, digest line + ping, no auto-resend", status: done, evidence: "https://github.com/MWest2020/dotfiles/pull/3"}
       - {item: "Bounces of the Soverin route visible to bounce-watch (send as hallo@bazibo.nl via Soverin with the DNS move, or Mark's OK for read-only IMAP)", status: open, evidence: "https://github.com/MWest2020/homelab/issues/112"}
       - {item: "TLS 1.2 weak suites on the Cloudflare edge: Free plan refuses the ciphers setting; Mark decides between accepting, Advanced Certificate Manager or TLS 1.3 only (default: accept)", status: open, evidence: "https://github.com/MWest2020/homelab/issues/106"}
 done_means:

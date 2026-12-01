@@ -183,7 +183,7 @@ only sees what the relay said, so a rejection by the recipient's server (a bounc
 needs its own watcher.
 
 **bounce-watch** (dotfiles `bin/bounce-watch.py`, systemd user timer `bounce-watch.timer` on
-agent-lxc, every 15 minutes) reads the DSNs in **hallo@bazibo.nl** over IMAP:
+agent-lxc, every 30 minutes) reads the DSNs in **hallo@bazibo.nl** over IMAP:
 
 - For each bounced code mail: a `LET OP` line in `~/.local/state/experiments/digest-notes.md`
   (so it is in Mark's daily digest) and one Ratatoskr ping to Mark. The recipient is masked
@@ -195,7 +195,8 @@ agent-lxc, every 15 minutes) reads the DSNs in **hallo@bazibo.nl** over IMAP:
   not a code mail gets only a digest line.
 - Check it: `systemctl --user list-timers bounce-watch.timer`,
   `journalctl --user -u bounce-watch -n 20`, or `bounce-watch.py --dry-run` (read-only).
-  A refused IMAP login writes one digest line and pauses 6 hours.
+  A failed IMAP connect or login writes one digest line and pauses 6 hours (a Yourhosting ban
+  would also stop dmarc-watch). A DSN without the original is pinged as "origineel onbekend".
 
 **Gap: bounces of the Soverin route.** Since 2026-12-01 the code mail's envelope sender is
 `mark@westerweel.work`, so a bounce lands in Mark's own Soverin mailbox, not in
