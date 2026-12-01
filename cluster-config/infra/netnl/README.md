@@ -51,8 +51,8 @@ live in the out-of-band Secret `netnl-bridge` (mounted `optional: true`):
 - `NETNL_BAZIBO_SMTP_HOST/PORT/MODE/USERNAME/PASSWORD/FROM` (**not set**, removed
   again on 2026-12-01): Bazibo's own relay for the buyer's code mail. Without them
   the code mail goes through the bridge relay (Soverin) as
-  `Bazibo <mark@westerweel.work>`, Reply-To `hallo@bazibo.nl` (ConfigMap). Never
-  write them one by one, since startup refuses a half-configured relay. See the
+  `Bazibo <mark@westerweel.work>`, Reply-To `hallo@bazibo.nl` (ConfigMap). PORT/MODE/USERNAME/PASSWORD without HOST are refused at startup (a half-configured
+  relay); `FROM` alone is allowed and keeps the bridge relay (runbook, "Later" step 4). See the
   runbook `bazibo-nl`, "Bazibo code mail from netnl", for why Yourhosting's relay
   was dropped (Spamhaus).
 

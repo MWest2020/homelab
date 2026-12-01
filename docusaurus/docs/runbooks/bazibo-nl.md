@@ -19,7 +19,7 @@ own domain. Nothing here runs on the homelab cluster; this page says where it do
 | Deploy | GitHub webhook (push) on `MWest2020/bazibo` → Plesk pulls `main` and publishes automatically | hook id 709372838; deliveries visible with `gh api repos/MWest2020/bazibo/hooks/709372838/deliveries` |
 | TLS | Let's Encrypt via Plesk **SSL It!**: `bazibo.nl`, `www.bazibo.nl`, `mail.bazibo.nl` | renews itself 30 days before expiry (first one valid to 2027-02-07) |
 | Redirects | HTTP → HTTPS (301), `www` → `bazibo.nl` (301, "Voorkeursdomein") | Plesk hosting settings |
-| Mail | MX `primary/fallback.yourfilter.nl` → Plesk; **hallo@bazibo.nl** is a mailbox (1 GB, since 2026-11-28) that also forwards to mark@westerweel.work, with alias **hello@bazibo.nl** (Plesk: Mail → hallo@bazibo.nl → E-mailaliassen, added 2026-11-09) | tested 2026-11-09 |
+| Mail | MX `primary/fallback.yourfilter.nl` → Plesk; **hallo@bazibo.nl** is a mailbox (1 GB, since 2026-11-28) that also forwards to mark@westerweel.work, with alias **hello@bazibo.nl** (Plesk: Mail → hallo@bazibo.nl → E-mailaliassen, added 2026-11-09). The mailbox keeps a copy of every forwarded mail, so empty it now and then via webmail; 1 GB is plenty for years of DMARC reports and bounces | tested 2026-11-09 |
 | DKIM / DMARC | signing on in Plesk (selector `default`); `_dmarc`, `_domainkey` and `default._domainkey` published | `default._domainkey` seen in DNS on 2026-11-27 (below) |
 | Code mails (netnl) | the netnl facade mails Bazibo unlock codes via Soverin as `Bazibo <mark@westerweel.work>`, Reply-To `hallo@bazibo.nl` (since 2026-12-01; Yourhosting's relay is on Spamhaus) | [below](#bazibo-code-mail-from-netnl) |
 | Second copy of the site | GitHub Pages `https://mwest2020.github.io/bazibo/` (CI in the repo) | independent of Yourhosting |
@@ -31,7 +31,7 @@ The provider's placeholder page is kept in `httpdocs/_yourhosting-default/` (no 
 | Path | What |
 |---|---|
 | `kv/westerweel/bazibo-ftp` | hosting system user: FTP(S) **and** the Plesk login |
-| `kv/westerweel/bazibo-mail` | the `hallo@bazibo.nl` mail account (forwarder; fields `address`, `password`). A forwarder without a mailbox cannot log in over SMTP in Plesk (below) |
+| `kv/westerweel/bazibo-mail` | the `hallo@bazibo.nl` mailbox (fields `address`, `password`); copied into dmarc-watch's env file for IMAP, no longer used for sending |
 | `kv/westerweel/soverin` | Mark's Soverin mailbox (IMAP), where the forwarded mail lands; read-only use |
 | `kv/westerweel/yourhosting` | *Mijn Yourhosting* (registrar + Premium DNS): username, customer number, password |
 
@@ -88,8 +88,9 @@ netnl supporter-key mail, the operator notification and the watch alert stay on 
   via soverin en doe het structureel"). Checked from the pod: the relay resolves to the
   bridge's, From name `Bazibo`, Reply-To `hallo@bazibo.nl`. Test code (ref
   `test-relay-20261201`) mailed to Mark and revoked.
-- The Yourhosting mailbox credentials stay in OpenBao `kv/westerweel/bazibo-mail`: the
-  DMARC report check (`dmarc-watch`, dotfiles) reads hallo@bazibo.nl over IMAP. They are
+- The Yourhosting mailbox credentials stay in OpenBao `kv/westerweel/bazibo-mail`. The
+  DMARC report check (`dmarc-watch`, dotfiles; its own env file, filled from this entry)
+  reads hallo@bazibo.nl over IMAP. They are
   just no longer used for sending.
 - Bounces of a code mail now go to the envelope sender, `mark@westerweel.work`, not to
   hallo@bazibo.nl. See "Bounces" below.
@@ -159,7 +160,7 @@ Check which relay the running pod uses (names only, never values):
 ssh jumpy 'kubectl -n netnl exec deploy/netnl -- sh -c "env | cut -d= -f1 | grep -E ^NETNL_BAZIBO_ | sort"'
 ```
 
-Via Soverin this lists no `NETNL_BAZIBO_SMTP_*`, only `NETNL_BAZIBO_MAIL_REPLY_TO` and the
+Via Soverin this lists no `NETNL_BAZIBO_SMTP_HOST`, only `NETNL_BAZIBO_MAIL_REPLY_TO` and the
 other Bazibo keys.
 
 Verify with one hand-issued code. It is mailed to Mark and never shown:
@@ -181,7 +182,7 @@ A relay that accepts a mail does not mean the mail was delivered. `netnl-bazibo-
 only sees what the relay said, so a rejection by the recipient's server (a bounce, DSN)
 needs its own watcher. Via Soverin the bounce goes to the envelope sender,
 `mark@westerweel.work`. Bounces from the Yourhosting period went to hallo@bazibo.nl.
-The bounce watcher is described in the next PR (follow-up of 2026-12-01).
+A bounce watcher for hallo@bazibo.nl is planned (follow-up of 2026-12-01).
 
 ### Later: hallo@bazibo.nl via Soverin (not done)
 
@@ -200,7 +201,9 @@ to be allowed to send for bazibo.nl. This fits the move of bazibo.nl's DNS to Cl
    uses that address as From **and** envelope sender. Restart the Deployment. Test with one
    code to Mark: `From: Bazibo <hallo@bazibo.nl>`, SPF/DKIM/DMARC pass for bazibo.nl.
    Back: delete that one key and restart.
-5. Bounces then go to hallo@bazibo.nl, where the bounce watcher reads them.
+5. Bounces then go to hallo@bazibo.nl, where the (planned) bounce watcher reads them.
+6. DMARC reports will then show Soverin's sending IPs: add them to `SEED_IPS` in dmarc-watch
+   (dotfiles), or it warns about an unknown IP once per IP.
 
 Not now: Mark decides on the DNS move first (Cloudflare section, "Switching").
 
