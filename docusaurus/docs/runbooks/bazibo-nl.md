@@ -198,6 +198,10 @@ agent-lxc, every 30 minutes) reads DSNs in two mailboxes:
   "Bazibo-code" **and** From name `Bazibo` or Reply-To `hallo@bazibo.nl` (the issuer sets no
   X- header). Any other mail of his produces no output. Soverin's own bounces come from
   `bounce@my.soverin.net` with Subject `Bounced: Je Bazibo-code / Your Bazibo code`.
+- Limits in Mark's mailbox: only `INBOX` is read (a DSN filed under Junk, or removed from the
+  server by a mail client within 30 minutes, is not seen), and a DSN without the original's
+  headers stays silent there. Recognition depends on the code mail's subject, which is
+  `_BAZIBO_SUBJECT` in internetnl-cli `src/netnl/mail.py`; change both together.
 - It **never resends**. Mark approves a resend; then one new code goes out by hand via the
   normal path (`netnl-admin bazibo mint --mail <buyer> --ref <txn>-resend1`, which now goes via
   Soverin), and the old code id is revoked.
