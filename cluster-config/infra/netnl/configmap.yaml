@@ -63,6 +63,13 @@ data:
   # ran in test mode first). Test-mode sessions are ignored (no
   # NETNL_STRIPE_ALLOW_TEST_MODE: a test payment would make a real code).
   NETNL_STRIPE_PAYMENT_LINK_ID: "plink_1UgOXDE8wmN9kKdgjdTnOUFc"
+  # The claim page (internetnl-cli add-bazibo-unlock D14; Mark 1 Dec 2026: "die
+  # moet 100% een code krijgen"): after checkout the Payment Link redirects to
+  # https://api.westerweel.work/bazibo/claim?session_id={CHECKOUT_SESSION_ID}, which
+  # shows the code on screen. On while NETNL_STRIPE_API_KEY (a Stripe key with
+  # Checkout Sessions read) is in the Secret `netnl-bridge`. The page also
+  # requires this price among the session's line items.
+  NETNL_STRIPE_PRICE_ID: "price_1UgOXCE8wmN9kKdgXgqzNZvZ"
   # netnl-bazibo-watch (bazibo-watch-cronjob.yaml) mails this address once per
   # transaction whose code was not delivered within 15 minutes.
   NETNL_BAZIBO_ALERT_TO: "mark@westerweel.work"

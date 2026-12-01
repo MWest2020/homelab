@@ -117,7 +117,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           initContainers:
             - name: measure
-              image: ghcr.io/mwest2020/internetnl-cli:sha-8c38111@sha256:8440e49b49ade006155afb07bc64043ab27f4c1ba64a6a77d1a46220da9a50e2
+              image: ghcr.io/mwest2020/internetnl-cli:sha-b65137c@sha256:7628444c671f83bdd6650c9ad9794bfefa947b643cfe5b690c5c36ed16fbfecd
               imagePullPolicy: IfNotPresent
               command: ["sh", "/scripts/measure.sh"]
               env:

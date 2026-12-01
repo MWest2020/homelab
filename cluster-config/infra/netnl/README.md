@@ -48,6 +48,13 @@ live in the out-of-band Secret `netnl-bridge` (mounted `optional: true`):
   (`openssl rand -hex 32`). Losing it only means devices are counted
   afresh.
 
+- `NETNL_STRIPE_WEBHOOK_SECRET`: the live Stripe endpoint's `whsec_…`
+  (operator copy `~/.config/stripe/bazibo-live.env` on agent-lxc, 0600).
+- `NETNL_STRIPE_API_KEY` (since 2026-12-01): the Stripe key the claim page
+  (`GET /bazibo/claim`) reads Checkout Sessions with. It needs only
+  "Checkout Sessions: Read". Without it the claim page does not exist and
+  buyers depend on the mail alone. Operator copy in the same file.
+
 - `NETNL_BAZIBO_SMTP_HOST/PORT/MODE/USERNAME/PASSWORD/FROM` (**not set**, removed
   again on 2026-12-01): Bazibo's own relay for the buyer's code mail. Without them
   the code mail goes through the bridge relay (Soverin) as
