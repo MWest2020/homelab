@@ -207,7 +207,7 @@ the forwarded bounces on 2026-12-01). Ways to close the gap, best first:
    fix and comes with the Cloudflare DNS move.
 2. **Read-only IMAP on Mark's Soverin mailbox.** OpenBao `kv/westerweel/soverin` holds a
    read-only login. bounce-watch would search only DSNs and never flag, move or delete
-   anything. This needs Mark's explicit OK, because it reads his personal mailbox.
+   anything. This needs Mark's explicit OK, because it reads his personal mailbox (issue #112).
 3. **A Soverin filter** that redirects DSNs about "Bazibo-code" to hallo@bazibo.nl. Beware of a
    loop: hallo@bazibo.nl forwards everything back to mark@westerweel.work, so the filter
    must skip mail that came in via hallo@bazibo.nl (`Delivered-To`/`X-Original-To`).
