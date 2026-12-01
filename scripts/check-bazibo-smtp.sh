@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Can the netnl pod reach Bazibo's mail relay? ONE connection attempt, ever.
 #
-# Bazibo's code mails leave through mail.yourhosting.nl:465 (implicit TLS),
+# Bazibo's code mails used to leave through mail.yourhosting.nl:465 (retired
+# 2026-12-01: its outbound IP was on Spamhaus; the code mail now goes via
+# Soverin). This check is only needed before switch-bazibo-smtp.sh --force.
+# mail.yourhosting.nl (implicit TLS) is
 # the outgoing server Plesk names for hallo@bazibo.nl ("Instellingen
 # mailprogramma"). NOT mail.bazibo.nl: that is web-1066 (92.63.174.175),
 # which rejects 465/587 from outside and has dropped our home IPv4 since
