@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 (3) — bounce-watch leest ook mark@westerweel.work (alleen lezen)
+
+### Wat & waarom
+- Codemails via Soverin bouncen naar mark@westerweel.work. Mark gaf toestemming om die
+  mailbox te lezen (#112); bounce-watch (dotfiles #4) leest er alleen DSN's van codemails,
+  zonder iets te markeren, verplaatsen of verwijderen. Runbook `bazibo-nl` "Bounces" en de
+  roadmap bijgewerkt.
+
 ## 2026-12-01 (2) — Bazibo: bounce-watch voor codemails
 
 ### Wat & waarom
