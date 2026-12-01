@@ -198,8 +198,10 @@ payment**, so the mail is no longer the only way a buyer gets one.
   `https://api.westerweel.work/bazibo/claim?session_id=<cs_live_…>` (session id from the
   Stripe Dashboard, Payments → the payment → Checkout Session, or from the bounce's
   `bazibo_issuance` row). Do not put a code in a mail by hand: the link shows it.
-- The link works for every past purchase. It is a bearer link: whoever has it sees the code.
-  The device limit (10) still applies.
+- The link works for every past purchase. It is a bearer link: whoever has it sees the code,
+  for as long as Stripe knows the session. Send it only to the address on the Stripe payment,
+  or to someone you have checked is the buyer. The device limit (10) still applies. A refund
+  does not hide the code: revoke its code id (`netnl-admin bazibo revoke <code_id>`).
 
 Check it (one request, no code in the output):
 
