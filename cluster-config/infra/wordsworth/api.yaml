@@ -42,7 +42,7 @@ spec:
           # en scripts/pin_check.py in MWest2020/wordsworth.
           # sha-cf03830. api en init-job blijven op dezelfde digest, anders
           # ontbreken de kolom-migraties.
-          image: ghcr.io/mwest2020/wordsworth@sha256:fb4daeab49cb3106d3fbd96ae3e0fd7abc45f7c1ba78231edb7df8c98d17ff1e
+          image: ghcr.io/mwest2020/wordsworth@sha256:ffaf4d498a0b09157dc29e09c1b8f2dcb9d99a16ebd7ecae3b54c433e8680563
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
