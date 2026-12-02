@@ -22,7 +22,8 @@ phases:
       - {item: "Bazibo code mail off the blocklisted Yourhosting relay (Spamhaus, 1 Dec 2026): via Soverin as Bazibo <mark@westerweel.work>, Reply-To hallo@bazibo.nl, test code delivered and revoked", status: done, evidence: "https://github.com/MWest2020/homelab/pull/111"}
       - {item: "Bounced code mails are noticed: bounce-watch on hallo@bazibo.nl every 30 min, digest line + ping, no auto-resend", status: done, evidence: "https://github.com/MWest2020/dotfiles/pull/3"}
       - {item: "Bounces of the Soverin route visible to bounce-watch: read-only scan of mark@westerweel.work for code-mail DSNs (Mark's OK, #112)", status: done, evidence: "https://github.com/MWest2020/dotfiles/pull/4"}
-      - {item: "TLS 1.2 weak suites on the Cloudflare edge: Free plan refuses the ciphers setting; Mark decides between accepting, Advanced Certificate Manager or TLS 1.3 only (default: accept)", status: open, evidence: "https://github.com/MWest2020/homelab/issues/106"}
+      - {item: "Bazibo claim page live (1 Dec 2026, netnl sha-b65137c): after paying, api.westerweel.work/bazibo/claim shows the buyer's code on screen, so a bounced mail no longer loses it; restricted live Stripe key out of band (Mark, #116: the existing key stays); runbook says send the claim link only to the buyer and revoke on refund (#117)", status: done, evidence: "https://github.com/MWest2020/homelab/pull/115"}
+  - {item: "TLS 1.2 weak suites on the Cloudflare edge: Free plan refuses the ciphers setting; Mark decides between accepting, Advanced Certificate Manager or TLS 1.3 only (default: accept)", status: open, evidence: "https://github.com/MWest2020/homelab/issues/106"}
 done_means:
   - {item: "Object storage on two nodes with replication", status: done, evidence: "https://github.com/MWest2020/homelab/pull/27"}
   - {item: "Object Lock (COMPLIANCE) proven live", status: done, evidence: "https://github.com/MWest2020/wordsworth/issues/193"}
