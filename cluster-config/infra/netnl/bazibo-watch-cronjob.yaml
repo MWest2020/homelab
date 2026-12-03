@@ -27,7 +27,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: watch
-              image: ghcr.io/mwest2020/internetnl-cli:sha-b65137c@sha256:7628444c671f83bdd6650c9ad9794bfefa947b643cfe5b690c5c36ed16fbfecd
+              image: ghcr.io/mwest2020/internetnl-cli:sha-ef393ca@sha256:60c438fc391b9742ab157fcf399a6bad8f53496e821c9597ae4df7874f38d1cf
               imagePullPolicy: IfNotPresent
               command: ["netnl-admin", "bazibo", "watch"]
               env:
