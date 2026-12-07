@@ -11,6 +11,13 @@ Argo CD does not apply it: you run the script by hand after the PR is merged.
 Tunnel ingress (hostname → service) is not in this file. It stays remotely
 managed per tunnel, see `cluster-config/infra/*/tunnel.yaml`.
 
+## Zones in this repo
+
+| Zone file | State | What it holds | Details |
+|---|---|---|---|
+| `westerweel.work.json` | active | rate limit on the token endpoint, headers, settings | [below](#westerweelwork-what-is-set-and-why) |
+| `bazibo.nl.json` | active since 2026-12-04 (name servers switched) | the full DNS (site proxied, mail DNS-only), settings, headers, no edge cache | [bazibo.nl](bazibo-nl.md#cloudflare-in-front-active-since-2026-12-04) |
+
 ## What is in a zone file
 
 | Key | What `apply.py` does |

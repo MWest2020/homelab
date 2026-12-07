@@ -231,8 +231,8 @@ and the `waiting-on-mark` issue if the decision is still his. The report then
 lists it under *Geaccepteerd* with that reason instead of under the open gaps.
 Cookie flags are one gap per cookie, so accepting one cookie never hides
 another. Weak TLS suites are grouped per Cloudflare-fronted zone
-(`CF_FRONTED_ZONES` in `secreport/config.py`; add `bazibo.nl` once its
-nameservers point to Cloudflare), so the accepted Cloudflare gap never swallows
+(`CF_FRONTED_ZONES` in `secreport/config.py`; `bazibo.nl` points to Cloudflare
+since 2026-12-04 but is not in that list yet), so the accepted Cloudflare gap never swallows
 a host whose TLS ends elsewhere. Remove the entry when the reason no longer holds.
 
 ## TLDR in the daily digest

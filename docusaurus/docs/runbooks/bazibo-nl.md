@@ -13,11 +13,12 @@ own domain. Nothing here runs on the homelab cluster; this page says where it do
 | Part | Where | Notes |
 |---|---|---|
 | Domain | registrar Realtime Register, reseller **Yourhosting** | bought by Mark on 2026-11-09 |
-| DNS | Yourhosting **Premium DNS** (`ns50.premiumdns-yourhosting.net`, `ns110…nl`, `ns92…eu`) | edited in *Mijn Yourhosting*, not in Plesk |
+| DNS | **Cloudflare** since the night of 2026-12-04 (`jamie.ns.cloudflare.com`, `lennox.ns.cloudflare.com`), [below](#cloudflare-in-front-active-since-2026-12-04) | as code: `cloudflare/zones/bazibo.nl.json` + `cloudflare/apply.py`. Yourhosting's Premium DNS zone is left as it was, for a rollback |
+| Edge | Cloudflare proxies `bazibo.nl` and `www` (SSL Full (strict), HSTS, security headers, no edge cache); mail, FTP and the other names are DNS-only | the site itself still comes from Plesk |
 | Hosting | Yourhosting Plesk "Basic (Web + Mail)", server `web-1066.yourhosting.nl` (92.63.174.175) | panel `https://web-1066.yourhosting.nl:8443/` |
 | Site files | Plesk Git repo `bazibo.git` → `/bazibo-repo` | document root `bazibo-repo/web`, so only `web/` is reachable |
 | Deploy | GitHub webhook (push) on `MWest2020/bazibo` → Plesk pulls `main` and publishes automatically | hook id 709372838; deliveries visible with `gh api repos/MWest2020/bazibo/hooks/709372838/deliveries` |
-| TLS | Let's Encrypt via Plesk **SSL It!**: `bazibo.nl`, `www.bazibo.nl`, `mail.bazibo.nl` | renews itself 30 days before expiry (first one valid to 2027-02-07) |
+| TLS | visitors see Cloudflare's edge certificate; behind it, Let's Encrypt via Plesk **SSL It!**: `bazibo.nl`, `www.bazibo.nl`, `mail.bazibo.nl` (Full (strict) needs it valid) | renews itself 30 days before expiry (first one valid to 2027-02-07) |
 | Redirects | HTTP → HTTPS (301), `www` → `bazibo.nl` (301, "Voorkeursdomein") | Plesk hosting settings |
 | Mail | MX `primary/fallback.yourfilter.nl` → Plesk; **hallo@bazibo.nl** is a mailbox (1 GB, since 2026-11-28) that also forwards to mark@westerweel.work, with alias **hello@bazibo.nl** (Plesk: Mail → hallo@bazibo.nl → E-mailaliassen, added 2026-11-09). The mailbox keeps a copy of every forwarded mail, so empty it now and then via webmail; 1 GB is plenty for years of DMARC reports and bounces | tested 2026-11-09 |
 | DKIM / DMARC | signing on in Plesk (selector `default`); `_dmarc`, `_domainkey` and `default._domainkey` published | `default._domainkey` seen in DNS on 2026-11-27 (below) |
@@ -33,16 +34,22 @@ The provider's placeholder page is kept in `httpdocs/_yourhosting-default/` (no 
 | `kv/westerweel/bazibo-ftp` | hosting system user: FTP(S) **and** the Plesk login |
 | `kv/westerweel/bazibo-mail` | the `hallo@bazibo.nl` mailbox (fields `address`, `password`); copied into dmarc-watch's env file for IMAP, no longer used for sending |
 | `kv/westerweel/soverin` | Mark's Soverin mailbox (IMAP), where the forwarded mail lands; read-only use |
-| `kv/westerweel/yourhosting` | *Mijn Yourhosting* (registrar + Premium DNS): username, customer number, password |
+| `kv/westerweel/yourhosting` | *Mijn Yourhosting* (registrar, name servers, DNSSEC; the Premium DNS zone is no longer used since 2026-12-04): username, customer number, password |
 
 Read one from jumpy the same way as in [key-backups](key-backups.md), e.g.
-`bao kv get -field=username kv/westerweel/bazibo-ftp`. *Mijn Yourhosting* (DNS) is at
-https://account.yourhosting.nl/ → Domeinnamen → bazibo.nl → DNS beheer → "Voeg record toe"
-(type, name without `.bazibo.nl`, value without quotes, TTL, "Wijzigingen opslaan").
+`bao kv get -field=username kv/westerweel/bazibo-ftp`. *Mijn Yourhosting* is at
+https://account.yourhosting.nl/ → Domeinnamen → bazibo.nl.
 
-## Mail authentication records (Mijn Yourhosting → bazibo.nl → DNS)
+**A DNS change** (a record added, SPF or DKIM edited) goes into
+`cloudflare/zones/bazibo.nl.json` in a PR, then live with
+`python3 cloudflare/apply.py cloudflare/zones/bazibo.nl.json` (plan) and `--apply`;
+token and procedure in [cloudflare-edge](cloudflare-edge.md). Not in *Mijn Yourhosting*:
+that zone is no longer asked.
 
-Published 2026-11-09 (TTL 3600), checked with `dig TXT <name>.bazibo.nl @ns50.premiumdns-yourhosting.net`:
+## Mail authentication records
+
+Published 2026-11-09 at Yourhosting (TTL 3600) and copied into the Cloudflare zone; check
+with `dig TXT <name>.bazibo.nl` (since 2026-12-04 the answer comes from Cloudflare):
 
 ```
 _dmarc.bazibo.nl.              TXT  "v=DMARC1; p=none; rua=mailto:hallo@bazibo.nl"
@@ -61,12 +68,15 @@ whitespace in `p=` and verifiers strip it, so it should verify. Checked on 2026-
 equals the key in Plesk (Mail-instellingen › bazibo.nl › Het instellen van externe DNS), and a
 test mail got `dkim=pass header.d=bazibo.nl`. To check again after a key change, join the
 quoted chunks of the `dig` answer and drop the spaces before you compare; DNS splits long TXT values into
-255-character strings. If they differ, replace the record in *Mijn Yourhosting*
-(Domeinnamen → bazibo.nl → DNS beheer: edit the `default._domainkey` TXT record, paste the Plesk
-value without quotes or spaces, "Wijzigingen opslaan").
+255-character strings. In the Cloudflare zone the stray spaces are already removed. If the
+key differs, replace the `default._domainkey` value in `cloudflare/zones/bazibo.nl.json` with
+the Plesk value (no quotes, no spaces) and apply.
 
-SPF is already right (`v=spf1 include:_spf.yourfilter.nl mx a ~all`; `a` covers the Plesk
-server). Move DMARC to `p=quarantine` after about three weeks of clean aggregate reports (they arrive at hallo@bazibo.nl, so in Mark's mailbox); edit the `_dmarc` record in place.
+SPF: at Yourhosting it was `v=spf1 include:_spf.yourfilter.nl mx a ~all`. In the Cloudflare
+zone `a` is replaced by the Plesk server's own `ip4:`/`ip6:` addresses, because the proxied
+apex now resolves to Cloudflare and `a` would no longer cover mail sent from Plesk. Move DMARC
+to `p=quarantine` after about three weeks of clean aggregate reports (they arrive at
+hallo@bazibo.nl, so in Mark's mailbox); edit the `_dmarc` record in the zone file.
 
 ## Bazibo code mail from netnl
 
@@ -191,6 +201,10 @@ payment**, so the mail is no longer the only way a buyer gets one.
 - Page and mail always carry the **same** code: both key on the Checkout Session id. A hand
   resend (`--ref <session>-resend1`, below) is what the page shows from then on, unless it is
   revoked.
+- Page and mail (NL/EN, text and HTML) say **where the code works**: in every browser of the
+  family and in the Android app from version 1.17, not in the iPhone and iPad app (since
+  netnl `sha-ef393ca`, 2026-12-03, internetnl-cli #24). A buyer who reports that the code
+  "does not work" on an iPhone or iPad gets that answer, not a new code.
 - It needs `NETNL_STRIPE_API_KEY` in the Secret `netnl-bridge` (Checkout Sessions read) and
   `NETNL_STRIPE_PRICE_ID` in the ConfigMap. Details: internetnl-cli
   `docs/how-to/supporter-webhook.md`, "The claim page".
@@ -264,8 +278,8 @@ Soverin's IPs until "Later" step 2 exists.
 ### Later: hallo@bazibo.nl via Soverin (not done)
 
 To send the code mail as `hallo@bazibo.nl` again without Yourhosting's relay, Soverin has
-to be allowed to send for bazibo.nl. This fits the move of bazibo.nl's DNS to Cloudflare
-(below), and can be done in the same zone file:
+to be allowed to send for bazibo.nl. bazibo.nl's DNS is on Cloudflare since 2026-12-04
+(below), so steps 2 and 3 are edits to the zone file:
 
 1. Add bazibo.nl as a domain in Mark's Soverin account (Soverin asks for a verification
    TXT record). Soverin only allows a From of a domain it knows.
@@ -282,23 +296,27 @@ to be allowed to send for bazibo.nl. This fits the move of bazibo.nl's DNS to Cl
 6. DMARC reports will then show Soverin's sending IPs: add them to `SEED_IPS` in dmarc-watch
    (dotfiles), or it warns about an unknown IP once per IP.
 
-Not now: Mark decides on the DNS move first (Cloudflare section, "Switching").
+The DNS move it waited for is done (2026-12-04). Still open: step 1, adding bazibo.nl in
+Mark's Soverin account; until then the code mail stays `Bazibo <mark@westerweel.work>`.
 
-## Cloudflare in front (prepared 2026-11-30, not active)
+## Cloudflare in front (active since 2026-12-04)
 
-Mark, 30 Nov 2026: if Plesk keeps blocking, move bazibo.nl's DNS to Cloudflare too. The
-zone is **prepared, not switched**: Mark switches the nameservers only after
-worldofnines.com works on Cloudflare. Hosting, mail and the Plesk deploy stay at
-Yourhosting. Cloudflare only proxies the site.
+Mark, 30 Nov 2026: if Plesk keeps blocking, move bazibo.nl's DNS to Cloudflare too, but
+only after worldofnines.com works there (it did, checked 2026-12-03). The name servers were
+switched in the night of 2026-12-04, **with the proxy on**. Hosting, mail and the Plesk
+deploy stay at Yourhosting; Cloudflare holds the DNS and proxies the site.
+
+Checked 2026-12-05:
+
+| Check | Result |
+|---|---|
+| `dig NS bazibo.nl +short` | `jamie.ns.cloudflare.com`, `lennox.ns.cloudflare.com` |
+| `dig DS bazibo.nl @ns1.dns.nl +norec` | no DS (DNSSEC off, see "Still open") |
+| `dig A bazibo.nl +short` | Cloudflare addresses, not 92.63.174.175 |
+| `curl -sI https://bazibo.nl/` | `200`, `server: cloudflare` |
 
 The zone is `cloudflare/zones/bazibo.nl.json` in this repo, applied with
-`cloudflare/apply.py` (runbook [cloudflare-edge](cloudflare-edge.md)). Nameservers
-assigned on 2026-11-30: `jamie.ns.cloudflare.com`, `lennox.ns.cloudflare.com`.
-
-**Cloudflare deletes a Free zone that stays pending for 28 days**, so this one
-goes around 2026-12-28 if the switch hasn't happened. Recreate it with
-`cloudflare/apply.py cloudflare/zones/bazibo.nl.json --create-zone --apply`. A new
-zone may get other nameservers, so always take them from the script's output.
+`cloudflare/apply.py` (runbook [cloudflare-edge](cloudflare-edge.md)).
 
 | What | In the zone |
 |---|---|
@@ -311,43 +329,48 @@ zone may get other nameservers, so always take them from the script's output.
 | Headers (Transform Rule) | CSP = the union of the pages' own meta CSPs plus `frame-ancestors 'none'`; nosniff, Referrer-Policy, `X-Frame-Options: DENY`, Permissions-Policy with camera and microphone for `self` (QR transfer, the papegaai game), `X-Powered-By` removed |
 | Cache | Cache Rule: no edge cache, so a Plesk deploy and the service worker update as they do today. Edge caching is a later choice |
 
-### Switching (Mark, later)
+### Risk: the Plesk firewall sees Cloudflare as every visitor
 
-0. **Ask Yourhosting about their firewall first.** Once the site is proxied, the shared
-   Plesk server sees Cloudflare's addresses as every visitor. A firewall that bans by IP
-   (the one that banned our scanner on 2026-11-25) would then ban a Cloudflare address, and
-   the site goes down for everyone routed through it. Ask Yourhosting support whether the
-   server trusts Cloudflare's IP ranges and takes the visitor from `CF-Connecting-IP`
-   (Plesk logs then keep the real IPs too). If not, switch with `bazibo.nl` and `www`
-   DNS-only (`"proxied": false` in the zone file, `--apply`) and decide on proxying
-   separately; the headers and HSTS from Cloudflare then do not apply yet.
-1. **DNSSEC first.** On 2026-11-30 the .nl registry held a DS for bazibo.nl
-   (`17191 13 2 …`, Yourhosting's key). Switching the nameservers while it is there makes
-   bazibo.nl SERVFAIL for validating resolvers (the same problem worldofnines.com had). In
-   Mijn Yourhosting turn DNSSEC off for bazibo.nl and wait until
-   `dig DS bazibo.nl @ns1.dns.nl +norec` returns no DS, plus one hour for the DS TTL.
-2. Set the nameservers at Yourhosting to the two that
-   `python3 cloudflare/apply.py cloudflare/zones/bazibo.nl.json` prints (on 2026-11-30
-   `jamie.ns.cloudflare.com` and `lennox.ns.cloudflare.com`).
-3. Wait for the zone to show `active` (`cloudflare/apply.py cloudflare/zones/bazibo.nl.json`
-   prints the status), then run the checks below. When proxied they must now show
-   `server: cloudflare` and the security headers (in the DNS-only fallback of step 0 they look as before). Load the app once in a browser: games, the QR transfer (camera)
-   and the activation call to `api.westerweel.work` must work with the CSP.
-4. Send a test mail from hallo@bazibo.nl and check `SPF: PASS` and `DKIM: PASS`.
-5. Then turn on DNSSEC in Cloudflare and add its DS record at Yourhosting.
+With the site proxied, the shared Plesk server sees Cloudflare's addresses as the client.
+A firewall that bans by IP (the one that banned our scanner on 2026-11-25, see above) can
+then ban a Cloudflare address, and the site goes down for everyone routed through it
+(Cloudflare then shows a `52x` error page). Whether the
+server trusts Cloudflare's ranges and reads `CF-Connecting-IP` is a question for Yourhosting
+support. Quick relief without a name server change: set `bazibo.nl` and `www` to
+`"proxied": false` in the zone file and `--apply`; the site is then served straight from
+Plesk again, without Cloudflare's headers and HSTS.
 
-Rolling back means setting the Yourhosting nameservers again. Their Premium DNS zone is
-left as it is, so it still holds every record.
+### Still open
+
+- **DNSSEC.** Turned off at Yourhosting before the switch (a DS for Yourhosting's key, still
+  at the .nl registry, would make bazibo.nl SERVFAIL for validating resolvers: the problem
+  worldofnines.com had). Next: turn on DNSSEC for the zone in Cloudflare, then add the DS
+  record it gives in *Mijn Yourhosting*. Check with `dig DS bazibo.nl @ns1.dns.nl +norec`.
+- **Security report.** `CF_FRONTED_ZONES` in `tools/security-report/secreport/config.py`
+  still lists only `westerweel.work` (see [security-report](security-report.md)).
+
+### Roll back the DNS move
+
+Set the name servers in *Mijn Yourhosting* back to Yourhosting's Premium DNS
+(`ns50.premiumdns-yourhosting.net` and the two siblings). Their zone was left as it was on
+2026-12-04, so it still holds every record, but not changes made in the Cloudflare zone
+since. Turn DNSSEC off in Cloudflare and remove its DS first, or the switch back SERVFAILs.
 
 ## Checks
 
 ```sh
-curl -sI https://bazibo.nl/ | head -1                        # 200
+curl -sI https://bazibo.nl/ | grep -iE '^HTTP|^server'        # 200, server: cloudflare
 curl -sI http://www.bazibo.nl/ | grep -i location             # https://bazibo.nl/ (via one or two 301s)
-echo | openssl s_client -connect bazibo.nl:443 -servername bazibo.nl 2>/dev/null \
-  | openssl x509 -noout -enddate -ext subjectAltName          # LE, bazibo.nl/www/mail
+dig NS bazibo.nl +short                                       # jamie/lennox.ns.cloudflare.com
 curl -s https://bazibo.nl/.git/config -o /dev/null -w '%{http_code}\n'   # 403/404, never 200
+# origin certificate (Let's Encrypt, bazibo.nl/www/mail): mail.bazibo.nl is DNS-only, so this
+# reaches Plesk itself. -6 because web-1066 drops our home IPv4 (see above)
+echo | openssl s_client -6 -connect mail.bazibo.nl:443 -servername bazibo.nl 2>/dev/null \
+  | openssl x509 -noout -enddate -ext subjectAltName
 ```
+
+One request per check, never a loop: the Plesk firewall (above) still applies to anything
+that reaches the server directly.
 
 ## Roll back
 
@@ -356,3 +379,4 @@ curl -s https://bazibo.nl/.git/config -o /dev/null -w '%{http_code}\n'   # 403/4
 - **A bad deploy:** revert the commit on `main`; the webhook publishes the revert.
 - **Mail:** delete or edit the forwarder under Mail › E-mailadressen.
 - **TLS:** SSL It! › *Toewijzing certificaat opheffen*; re-issue with *Certificaat opnieuw uitgeven*.
+- **DNS / Cloudflare:** see [Roll back the DNS move](#roll-back-the-dns-move).

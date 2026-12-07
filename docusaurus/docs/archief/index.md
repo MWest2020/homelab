@@ -96,6 +96,24 @@ naar `https://wordsworth-api.<tailnet>.ts.net` wijzen, was hij overbodig. Op
 **2026-11-01** is hij verwijderd (taak 3.3.5). Het waarom staat onder
 [Beslissingen](../beslissingen/).
 
+## bazibo.nl-DNS bij Yourhosting Premium DNS (2026-11-09 – 2026-12-04)
+
+Van de aankoop tot de nacht van **2026-12-04** stond de DNS van bazibo.nl bij Yourhosting
+Premium DNS (`ns50.premiumdns-yourhosting.net` + twee zusters), met de hand bijgewerkt in
+*Mijn Yourhosting*, met DNSSEC op Yourhostings sleutel. De site kwam rechtstreeks van de
+Plesk-server, met Plesks Let's Encrypt-certificaat aan de voorkant.
+
+- **Waarom weg:** de Plesk-firewall bande ons IPv4-adres na de scan van 25 nov; Mark besloot
+  op 30 nov de DNS naar Cloudflare te verhuizen (als code in deze repo), pas nadat
+  worldofnines.com daar werkte.
+- **Overgang:** zone voorbereid op 2026-11-30 (`cloudflare/zones/bazibo.nl.json`, #108),
+  DNSSEC uit bij Yourhosting, name servers omgezet met de proxy aan, gecontroleerd op
+  2026-12-05. Zolang een Free-zone `pending` staat, verwijdert Cloudflare hem na 28 dagen;
+  dat speelde tot de omzetting.
+- De Premium DNS-zone is ongewijzigd blijven staan als terugvaloptie.
+
+Huidige staat: runbook [bazibo.nl](../runbooks/bazibo-nl.md).
+
 ## Nextcloud-tenants op Docker (laptop-node)
 
 Naast het K8s-cluster draaien Nextcloud-tenants als Docker-compose-stacks op VM's op de

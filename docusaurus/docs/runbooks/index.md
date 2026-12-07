@@ -679,4 +679,4 @@ niets en draait hij gewoon door. Instelbaar met `DOCS_AGENT_PING`,
 
 ## Buiten het cluster
 
-- [bazibo.nl (site en mail)](bazibo-nl.md): Yourhosting Plesk, Git-deploy, Let's Encrypt, doorstuuradres.
+- [bazibo.nl (site en mail)](bazibo-nl.md): Yourhosting Plesk, Git-deploy, Let's Encrypt, doorstuuradres; DNS en proxy bij Cloudflare sinds 2026-12-04.
