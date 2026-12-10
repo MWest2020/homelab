@@ -25,7 +25,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: prune
-              image: ghcr.io/mwest2020/internetnl-cli:sha-ef393ca@sha256:60c438fc391b9742ab157fcf399a6bad8f53496e821c9597ae4df7874f38d1cf
+              image: ghcr.io/mwest2020/internetnl-cli:sha-f50c164@sha256:319d1110dd2a0cb53a3fdef406094f524e74a3799436be59442b2a194d5a5aa8
               imagePullPolicy: IfNotPresent
               command: ["netnl-admin", "prune"]
               env:
