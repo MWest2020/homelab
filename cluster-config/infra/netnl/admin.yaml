@@ -95,6 +95,8 @@ apiVersion: v1
 kind: Service
 metadata:
   name: netnl-admin
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # with the pod, after the facade
 spec:
   selector: { app: netnl, component: admin }
   ports:
@@ -108,6 +110,9 @@ metadata:
   name: netnl-admin
   annotations:
     tailscale.com/hostname: "netnl-admin"
+    # No tailnet proxy before the facade has rolled (the NetworkPolicy below
+    # stays in wave 0, so it is in force before the pod exists).
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   ingressClassName: tailscale
   defaultBackend:
@@ -123,8 +128,8 @@ spec:
 # the pod; namespace tailscale also holds the public Funnel proxies (netnl,
 # convergence), so the namespace alone is too wide (same pattern as
 # keycloak/edge-proxy.yaml and jarvis/networkpolicy.yaml). Kubelet probes
-# come from the node and Cilium admits those by default. Egress: DNS only;
-# the admin process sends no mail and calls nothing.
+# come from the node and Cilium admits those by default. Egress: DNS to the
+# cluster resolver only; the admin process sends no mail and calls nothing.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -145,6 +150,11 @@ spec:
       ports:
         - { protocol: TCP, port: 8001 }
   egress:
-    - ports:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }

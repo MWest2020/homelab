@@ -120,8 +120,9 @@ On agent-lxc the wrapper `~/.local/bin/bazibo-mint [ref]` prints
 `code_id <hex>` and the code, like `netnl-admin bazibo mint`. The pod
 holds only the token's SHA-256 (`NETNL_BAZIBO_ADMIN_TOKEN_SHA256` in
 `admin.yaml`); caps 20 codes an hour and 60 a day, the same `ref` returns
-the same code. Rotate: `openssl rand -hex 32` into the token file, its
-`sha256sum` into `admin.yaml`, merge. Kill switch: empty the hash, or
+the same code. Rotate: `openssl rand -hex 32 | tr -d '\n'` into the token
+file, `tr -d '\n' < $T | sha256sum` into `admin.yaml` (hash without the
+newline: the client strips it), merge. Kill switch: empty the hash, or
 `replicas: 0`. Details: internetnl-cli `docs/how-to/supporter-webhook.md`,
 "Mint without a kubeconfig".
 
