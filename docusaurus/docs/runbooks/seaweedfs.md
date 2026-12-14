@@ -63,7 +63,17 @@ date; use a short date (minutes) for a test so it can be cleaned up.
 ## Disk
 
 Every worker's local-path volume sits on the node's OS disk (about 50 GB).
-On 2026-10-28: node-01 82 % used, node-02 71 %, node-03 78 %. A volume server
+Kubelet node filesystem, used:
+
+| Date | node-01 | node-02 | node-03 |
+|---|---|---|---|
+| 2026-10-28 | 82 % | 71 % | 78 % |
+| 2026-11-28 | 76 % | 68 % | 65 % |
+| 2026-12-08 | 77 % | 77 % | 81 % |
+| 2026-12-10 | 77 % | 78 % | 81 % |
+
+The control-plane nodes sit at 14-15 % (2026-12-10). Freeing headroom on the
+workers is an open roadmap item (`docs/reference/roadmap.yml`). A volume server
 takes as many 1 GB volume slots as its free disk allows at startup; when the
 disk fills, new buckets and collections can no longer grow (that blocked the
 Object Lock test on 2026-10-04).

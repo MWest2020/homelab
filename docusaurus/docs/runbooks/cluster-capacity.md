@@ -11,6 +11,21 @@ Measured 2026-09-24 (`kubectl get nodes`): three control-plane nodes
 12 cores and 48 GiB for the whole cluster, no GPU. Re-measure before sizing;
 this page is a snapshot, the nodes are the truth.
 
+## Disk is the tight resource
+
+The workers' OS disks (about 50 GB each) also hold the local-path volumes. On
+2026-12-10 the kubelet node filesystem was 77-81 % used on the three workers
+(node-03 the fullest), against 14-15 % on the control-plane nodes. Before you
+add a workload with a local-path volume or large images, check free space
+first:
+
+```sh
+kubectl get --raw "/api/v1/nodes/<node>/proxy/stats/summary" | jq '.node.fs | {usedBytes, capacityBytes}'
+```
+
+Earlier measurements and what a full disk does to SeaweedFS:
+[seaweedfs](seaweedfs.md#disk).
+
 ## Scale out, not up
 
 A CPU-bound inference service (OpenAnonymiser, Ollama) gains more from one

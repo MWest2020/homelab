@@ -217,6 +217,19 @@ payment**, so the mail is no longer the only way a buyer gets one.
   or to someone you have checked is the buyer. The device limit (10) still applies. A refund
   does not hide the code: revoke its code id (`netnl-admin bazibo revoke <code_id>`).
 
+### Activation from the apps, and deletion requests (since 2026-12-10)
+
+| Change | netnl image | internetnl-cli |
+|---|---|---|
+| `/bazibo/activate` accepts the app origins `https://localhost` (Android) and `capacitor://localhost` (iOS), so an activation from the apps counts towards a code like one from the browser | `sha-f50c164` | #25 |
+| `netnl-admin bazibo forget-devices`: for a buyer's deletion request, forgets the devices recorded for their code (exact scope in #26) | `sha-e8f95f1` | #26 |
+
+- Arguments and output of `forget-devices`: `netnl-admin bazibo forget-devices --help` in the
+  pod (`ssh jumpy 'kubectl -n netnl exec deploy/netnl -- …'`), or internetnl-cli #26.
+- The "where the code works" text on the claim page and in the mail (above) dates from
+  2026-12-03. Accepting the iOS origin on the server does not change that text by itself;
+  check the current page before answering an iPhone or iPad buyer.
+
 Check it (one request, no code in the output):
 
 ```sh
