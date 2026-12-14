@@ -11,3 +11,4 @@ resources:
   - prune-cronjob.yaml
   - bazibo-watch-cronjob.yaml
   - measure-cronjob.yaml
+  - admin.yaml

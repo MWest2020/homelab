@@ -1,0 +1,160 @@
+# netnl-admin: the Bazibo operator endpoint (internetnl-cli `netnl-admin-serve`,
+# docs/how-to/supporter-webhook.md "Mint without a kubeconfig").
+#
+# Why (Mark, 14 Dec 2026): minting a Bazibo code by hand was
+# `kubectl exec deploy/netnl -- netnl-admin bazibo mint`, and the only admin
+# kubeconfig lived on one laptop. This pod gives the operator the plain mint
+# and a revoke over HTTPS on the tailnet, without any cluster credential.
+#
+# Reachable ONLY on the tailnet, never publicly:
+#   - its own pod (component: admin), so Service `netnl` (selector
+#     component: facade), and with it the Funnel and the Cloudflare Tunnel,
+#     never reach it;
+#   - its own Ingress WITHOUT the `tailscale.com/funnel` annotation;
+#   - a NetworkPolicy that admits only that Ingress's tailnet proxy.
+# Every route needs a bearer token. The pod holds only the token's SHA-256
+# (below): a hash of a random 256-bit token reveals nothing, so it can sit in
+# this public repo; the token itself stays with the operator (agent-lxc,
+# ~/.config/bazibo-unlock/admin-mint.token, 0600). Rotate: new token, new
+# hash here, merge (the pod template changes, so it rolls).
+# Kill switch: empty the hash (routes answer 503) or replicas: 0.
+#
+# Same image and volume as the facade, like the CronJobs: a separate process
+# writing the same SQLite file in WAL mode (busy_timeout 5s).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netnl-admin
+  labels: { app: netnl, component: admin }
+  annotations:
+    # After the facade (wave 0) is healthy: node-01 (where the RWO volume
+    # lives) is tight on CPU requests, and this pod must never take the
+    # room the facade needs when both roll at once. If it cannot be
+    # scheduled it stays Pending; the facade is unaffected.
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: netnl, component: admin }
+  template:
+    metadata:
+      labels: { app: netnl, component: admin }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: admin
+          image: ghcr.io/mwest2020/internetnl-cli:sha-eb17a75@sha256:b5f3d603df02cc43c8342fcef988e27001ed367ac8d04fbf8ae9d211e5ec7be0
+          imagePullPolicy: IfNotPresent
+          command: ["netnl-admin-serve"]
+          ports:
+            - containerPort: 8001
+          env:
+            - { name: HOME, value: /tmp }
+            - { name: NETNL_ADMIN_HOST, value: "0.0.0.0" }
+            - { name: NETNL_ADMIN_PORT, value: "8001" }
+            # SHA-256 (hex) of the operator token; see the header.
+            - { name: NETNL_BAZIBO_ADMIN_TOKEN_SHA256, value: "98c78d53a976255cc32bcf15287abbfafff908153b2894fe673bf342c3987e53" }
+          envFrom:
+            - configMapRef: { name: netnl-config }
+            - secretRef:    { name: netnl-upstream }
+            # The Bazibo signing key (NETNL_BAZIBO_SIGNING_KEY).
+            - secretRef:    { name: netnl-bridge }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp,  mountPath: /tmp }
+          readinessProbe:
+            httpGet: { path: /health, port: 8001 }
+            periodSeconds: 30
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 8001 }
+            periodSeconds: 60
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests: { cpu: "2m",   memory: "64Mi" }
+            limits:   { cpu: "250m", memory: "256Mi" }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: netnl-data }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: netnl-admin
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # with the pod, after the facade
+spec:
+  selector: { app: netnl, component: admin }
+  ports:
+    - { port: 8001, targetPort: 8001 }
+  type: ClusterIP
+---
+# Tailnet only: https://netnl-admin.<tailnet>.ts.net. No funnel annotation.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: netnl-admin
+  annotations:
+    tailscale.com/hostname: "netnl-admin"
+    # No tailnet proxy before the facade has rolled (the NetworkPolicy below
+    # stays in wave 0, so it is in force before the pod exists).
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: netnl-admin
+      port:
+        number: 8001
+  tls:
+    - hosts:
+        - netnl-admin
+---
+# Only the Tailscale operator's proxy for the netnl-admin Ingress may reach
+# the pod; namespace tailscale also holds the public Funnel proxies (netnl,
+# convergence), so the namespace alone is too wide (same pattern as
+# keycloak/edge-proxy.yaml and jarvis/networkpolicy.yaml). Kubelet probes
+# come from the node and Cilium admits those by default. Egress: DNS to the
+# cluster resolver only; the admin process sends no mail and calls nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: netnl-admin-tailnet-only
+spec:
+  podSelector:
+    matchLabels: { app: netnl, component: admin }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tailscale }
+          podSelector:
+            matchLabels:
+              tailscale.com/parent-resource: netnl-admin
+              tailscale.com/parent-resource-ns: netnl
+              tailscale.com/parent-resource-type: ingress
+      ports:
+        - { protocol: TCP, port: 8001 }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
