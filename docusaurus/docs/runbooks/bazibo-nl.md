@@ -186,6 +186,14 @@ for westerweel.work. The test code is a real code. Revoke it afterwards:
 `ssh jumpy 'kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo revoke <code_id>'`, where
 the code id is printed by `mint` (check with `netnl-admin bazibo show <code_id>`).
 
+### Minting without jumpy (since 2026-12-14)
+
+The commands above need `kubectl`, and the only admin kubeconfig lived on jumpy. A plain
+mint and a revoke also work from agent-lxc over the tailnet, through the `netnl-admin` pod
+(`cluster-config/infra/netnl/admin.yaml`, its README section "Mint a Bazibo code without a
+kubeconfig"): `~/.local/bin/bazibo-mint [ref]` prints `code_id <hex>` and the code. It does
+not mail; mail the code yourself, or use `mint --mail --ref` once a kubeconfig is back.
+
 ### The code on screen after payment (claim page, since 2026-12-01)
 
 Mark, 1 Dec 2026, after a code mail bounced on a full Gmail inbox (`452 4.2.2 over quota`,

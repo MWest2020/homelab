@@ -84,8 +84,8 @@ Bazibo is dormant until `NETNL_BAZIBO_EXTRA_ID` is set in `configmap.yaml`
 3. Confirm Tailscale Funnel is enabled for the tailnet (ACL `funnel` node
    attribute for the operator tag, HTTPS/MagicDNS on). `funnel.yaml` requests
    the public endpoint; the operator provisions `https://netnl.<tailnet>.ts.net`.
-4. Bump the image in `deployment.yaml`, `prune-cronjob.yaml`, `measure-cronjob.yaml`
-   and `bazibo-watch-cronjob.yaml` when a new
+4. Bump the image in `deployment.yaml`, `admin.yaml`, `prune-cronjob.yaml`,
+   `measure-cronjob.yaml` and `bazibo-watch-cronjob.yaml` when a new
    `sha-<short>` is published by the internetnl-cli image workflow. The image
    is pinned by digest (`sha-<short>@sha256:...`); resolve the new digest with
    `docker buildx imagetools inspect ghcr.io/mwest2020/internetnl-cli:sha-<short>`.
@@ -99,6 +99,31 @@ kubectl -n netnl exec deploy/netnl -- netnl-admin user add <name>
 The generated password is printed once. Acceptance check: point the
 `internetnl` CLI at `https://netnl.<tailnet>.ts.net` with that credential —
 it must work unchanged (only `INTERNETNL_*` differ).
+
+## Mint a Bazibo code without a kubeconfig: `netnl-admin`
+
+`admin.yaml` runs internetnl-cli's `netnl-admin-serve` as its own pod, on
+the tailnet only (own Ingress without funnel, NetworkPolicy for its own
+tailnet proxy, not selected by Service `netnl`). Why: the only admin
+kubeconfig lived on jumpy (Mark, 14 Dec 2026), so minting a code by hand
+stopped when that laptop did.
+
+```sh
+T=~/.config/bazibo-unlock/admin-mint.token   # agent-lxc, 0600
+curl -sS -X POST https://netnl-admin.<tailnet>.ts.net/bazibo/admin/mint \
+  -H "Authorization: Bearer $(cat $T)" -d '{"ref":"<label, no names>"}'
+curl -sS -X POST https://netnl-admin.<tailnet>.ts.net/bazibo/admin/revoke \
+  -H "Authorization: Bearer $(cat $T)" -d '{"code_id":"<20 hex>"}'
+```
+
+On agent-lxc the wrapper `~/.local/bin/bazibo-mint [ref]` prints
+`code_id <hex>` and the code, like `netnl-admin bazibo mint`. The pod
+holds only the token's SHA-256 (`NETNL_BAZIBO_ADMIN_TOKEN_SHA256` in
+`admin.yaml`); caps 20 codes an hour and 60 a day, the same `ref` returns
+the same code. Rotate: `openssl rand -hex 32` into the token file, its
+`sha256sum` into `admin.yaml`, merge. Kill switch: empty the hash, or
+`replicas: 0`. Details: internetnl-cli `docs/how-to/supporter-webhook.md`,
+"Mint without a kubeconfig".
 
 ## Retention
 
