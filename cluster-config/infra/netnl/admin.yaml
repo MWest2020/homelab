@@ -1,4 +1,4 @@
-# netnl-admin: the Bazibo operator endpoint (internetnl-cli `netnl-admin-serve`,
+# netnl-admin: the Bazibo (and Nines) operator endpoint (internetnl-cli `netnl-admin-serve`,
 # docs/how-to/supporter-webhook.md "Mint without a kubeconfig").
 #
 # Why (Mark, 14 Dec 2026): minting a Bazibo code by hand was
@@ -50,7 +50,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: admin
-          image: ghcr.io/mwest2020/internetnl-cli:sha-eb17a75@sha256:b5f3d603df02cc43c8342fcef988e27001ed367ac8d04fbf8ae9d211e5ec7be0
+          image: ghcr.io/mwest2020/internetnl-cli:sha-087f79a@sha256:afc04514972184bc318b83b57605af11e1bf6e796c4cb34f4349a1485c412818
           imagePullPolicy: IfNotPresent
           command: ["netnl-admin-serve"]
           ports:
@@ -61,6 +61,11 @@ spec:
             - { name: NETNL_ADMIN_PORT, value: "8001" }
             # SHA-256 (hex) of the operator token; see the header.
             - { name: NETNL_BAZIBO_ADMIN_TOKEN_SHA256, value: "98c78d53a976255cc32bcf15287abbfafff908153b2894fe673bf342c3987e53" }
+            # Nines' own operator token ("nines-mint", MWest2020/nines #50): SHA-256 only;
+            # the token is ~/.config/nines-unlock/admin-mint.token on agent-lxc (0600).
+            # Its routes (/nines/admin/mint|revoke|forget-devices) answer 503 until
+            # NETNL_NINES_SIGNING_KEY is in netnl-bridge.
+            - { name: NETNL_NINES_ADMIN_TOKEN_SHA256, value: "a986ecc0792bfabc6d9af1f36eb9a420d679bcc501bfa2a16c99e51fb0f890a5" }
           envFrom:
             - configMapRef: { name: netnl-config }
             - secretRef:    { name: netnl-upstream }

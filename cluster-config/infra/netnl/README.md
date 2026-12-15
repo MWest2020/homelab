@@ -76,6 +76,55 @@ kubectl -n netnl rollout restart deploy/netnl
 Bazibo is dormant until `NETNL_BAZIBO_EXTRA_ID` is set in `configmap.yaml`
 (see the comment there).
 
+### Nines: four more keys in `netnl-bridge` (preview phase, Stripe test mode)
+
+Nines' web unlock (internetnl-cli#29; MWest2020/nines #50 and #82) is off until
+these four keys are in `netnl-bridge`. For the preview they are the **test**
+values; nothing live. The values are files on agent-lxc (0600); the ConfigMap
+already carries the public half and the test Payment Link.
+
+| Key | Operator copy on agent-lxc |
+| --- | --- |
+| `NETNL_NINES_SIGNING_KEY` | `~/.config/nines-unlock/test-ed25519.key` (TEST key; the real one is `ed25519.key`, only at go-live) |
+| `NETNL_NINES_DEVICE_SALT` | `~/.config/nines-unlock/test-device-salt` |
+| `NETNL_NINES_STRIPE_WEBHOOK_SECRET` | `NETNL_NINES_STRIPE_WEBHOOK_SECRET=` in `~/.config/stripe/nines-test.env` |
+| `NETNL_NINES_STRIPE_API_KEY` | `STRIPE_SK_TEST=` in `~/.config/stripe/bazibo-test.env` (test mode only) |
+
+Steps (they need a kubeconfig for `netnl`, homelab #128; `<admin-host>` is wherever it lives):
+
+1. On agent-lxc, write the patch and send it without printing a value:
+
+   ```sh
+   python3 - <<'PY' | ssh <admin-host> 'kubectl -n netnl patch secret netnl-bridge --type merge --patch-file /dev/stdin'
+   import base64, json, os
+   h = os.path.expanduser
+   def env(path, name):
+       for line in open(h(path)):
+           if line.startswith(name + "="):
+               return line.split("=", 1)[1].strip()
+       raise SystemExit(f"{name} missing in {path}")
+   vals = {
+       "NETNL_NINES_SIGNING_KEY": open(h("~/.config/nines-unlock/test-ed25519.key")).read().strip(),
+       "NETNL_NINES_DEVICE_SALT": open(h("~/.config/nines-unlock/test-device-salt")).read().strip(),
+       "NETNL_NINES_STRIPE_WEBHOOK_SECRET": env("~/.config/stripe/nines-test.env", "NETNL_NINES_STRIPE_WEBHOOK_SECRET"),
+       "NETNL_NINES_STRIPE_API_KEY": env("~/.config/stripe/bazibo-test.env", "STRIPE_SK_TEST"),
+   }
+   print(json.dumps({"data": {k: base64.b64encode(v.encode()).decode() for k, v in vals.items()}}))
+   PY
+   ```
+
+2. Merge this pull request (the image with Nines and the ConfigMap above); Argo CD rolls
+   `netnl` and `netnl-admin`. If the pull request was merged before step 1, restart instead:
+   `kubectl -n netnl rollout restart deploy/netnl deploy/netnl-admin`.
+
+3. Check (no kubeconfig needed): `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://api.westerweel.work/nines/activate -H 'Origin: https://worldofnines.com' -d '{}'`
+   prints `400` (Nines on; `501` means off: `kubectl -n netnl logs deploy/netnl | grep nines-config-error`
+   names the variable). `~/.local/bin/nines-mint preview-check` prints a `NINES1.` code; revoke it with
+   `~/.local/bin/nines-mint --revoke <code_id>`.
+
+Roll back: remove the four keys (`kubectl -n netnl patch secret netnl-bridge --type json -p '[{"op":"remove","path":"/data/NETNL_NINES_SIGNING_KEY"}]'`)
+and restart; Nines is off, Bazibo untouched. The game keeps every unlock (offline first).
+
 ## Before it works
 
 1. Set `NETNL_UPSTREAM_ENDPOINT` in `configmap.yaml` to the instance's tailnet
