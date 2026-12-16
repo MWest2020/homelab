@@ -29,7 +29,7 @@ spec:
       # hostnaam blijft nodig voor strikte SNI + certvalidatie op de instance.
       containers:
         - name: facade
-          image: ghcr.io/mwest2020/internetnl-cli:sha-087f79a@sha256:afc04514972184bc318b83b57605af11e1bf6e796c4cb34f4349a1485c412818
+          image: ghcr.io/mwest2020/internetnl-cli:sha-9b98110@sha256:a0c1c42b4bc825392e322b5c2310a430dbcc74c5adefe02c25105d26df22a6ec
           imagePullPolicy: IfNotPresent
           # Image CMD is `netnl-serve`; it binds NETNL_HOST:NETNL_PORT.
           ports:

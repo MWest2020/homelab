@@ -150,6 +150,100 @@ Roll back, two cases:
   The database stays usable by `sha-eb17a75`: `sha-087f79a` only adds tables (`nines_issuance`,
   `nines_device`, `nines_revoked`, `nines_watch`, all `IF NOT EXISTS`) and changes none of Bazibo's.
 
+### Store buyers' codes: two more keys in `netnl-bridge` (preview)
+
+One code for all our apps (internetnl-cli#30, docs/reference/bazibo-store-claim.md there):
+the buyer of the full version in the Bazibo or Zirabo app gets the same BZB1 code a web buyer
+gets; the issuer checks the purchase with the store. The routes are on with the ConfigMap
+(`NETNL_BAZIBO_STORE_CLAIM: "1"`), but each store answers 503 `off` until its key is here.
+The apps call them only behind their `'test'` flags.
+
+| Key | What | Operator copy on agent-lxc |
+| --- | --- | --- |
+| `NETNL_BAZIBO_PLAY_SERVICE_ACCOUNT` | the JSON key of the issuer's own Google service account, invited in Play Console with only "View financial data, orders, and cancellation survey responses" on Bazibo and Zirabo | `~/.config/issuer/play-service-account.json` |
+| `NETNL_BAZIBO_APPLE_KEY_ID`, `NETNL_BAZIBO_APPLE_ISSUER_ID`, `NETNL_BAZIBO_APPLE_PRIVATE_KEY` | an App Store Connect **In-App Purchase** key (not the App Store Connect API key) | `~/.config/issuer/apple-iap.env` (`KEY_ID=`, `ISSUER_ID=`) and `~/.config/issuer/SubscriptionKey_<KEY_ID>.p8` |
+
+Steps (a kubeconfig for `netnl`, or `ssh jumpy kubectl`):
+
+1. Send whichever keys exist, without printing a value (the restart runs only when the patch
+   went through):
+
+   ```sh
+   set -o pipefail
+   python3 - <<'PY' | ssh jumpy 'kubectl -n netnl patch secret netnl-bridge --type merge --patch-file /dev/stdin' && ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'
+   import base64, json, os
+   h = os.path.expanduser
+   vals = {}
+   sa = h("~/.config/issuer/play-service-account.json")
+   if os.path.exists(sa):
+       vals["NETNL_BAZIBO_PLAY_SERVICE_ACCOUNT"] = json.dumps(json.load(open(sa)))
+   env = h("~/.config/issuer/apple-iap.env")
+   if os.path.exists(env):
+       kv = {}
+       for line in open(env):
+           line = line.strip()
+           if line and not line.startswith("#") and "=" in line:
+               k, v = line.removeprefix("export ").split("=", 1)
+               kv[k.strip()] = v.strip().strip('"').strip("'")
+       p8 = h(f"~/.config/issuer/SubscriptionKey_{kv['KEY_ID']}.p8")
+       if not os.path.exists(p8):
+           raise SystemExit(f"missing {p8}")
+       vals["NETNL_BAZIBO_APPLE_KEY_ID"] = kv["KEY_ID"]
+       vals["NETNL_BAZIBO_APPLE_ISSUER_ID"] = kv["ISSUER_ID"]
+       vals["NETNL_BAZIBO_APPLE_PRIVATE_KEY"] = open(p8).read().strip()
+   if not vals:
+       raise SystemExit("no store key on this host yet")
+   print(json.dumps({"data": {k: base64.b64encode(v.encode()).decode() for k, v in vals.items()}}))
+   PY
+   ```
+
+2. Check (no kubeconfig): a fake Play token must answer `402` (Play on; `503` = key missing, `502` =
+   the service account has no access to that app in Play Console):
+
+   ```sh
+   curl -s -w ' %{http_code}\n' -X POST https://api.westerweel.work/bazibo/store-claim -H 'Origin: https://localhost' \
+     -H 'Content-Type: application/json' \
+     -d '{"store":"play","package":"work.westerweel.bazibo","product":"unlock_all","token":"not-a-real-purchase-token-000"}'
+   ```
+
+   Apple: the same with `{"store":"apple","bundle":"work.westerweel.bazibo","product":"unlock_all","transaction":"1"}`
+   answers `402` when the key works (`502`: key or issuer id wrong).
+
+3. App Store refunds: in App Store Connect › Bazibo › App Information › App Store Server
+   Notifications, Production Server URL `https://api.westerweel.work/bazibo/apple-notifications`,
+   Version 2. Play refunds: the CronJob `netnl-bazibo-store-voided` (04:17 daily) runs
+   `netnl-admin bazibo store-voided` ("skipped" while the Play key is missing).
+
+Roll back:
+
+- **Only the store claim is wrong** (once the Play key is in, `NETNL_BAZIBO_STORE_CLAIM: "0"` does
+  not stop the CronJob `netnl-bazibo-store-voided`: set `suspend: true` on it in git, or remove
+  the Play key): `NETNL_BAZIBO_STORE_CLAIM: "0"` in the ConfigMap, and once
+  Argo CD has synced it `ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'` (the pods read
+  the ConfigMap only at start). The routes are gone, every app falls back to "try later"; no code
+  already given out changes. Or remove a store's keys and restart:
+
+  ```sh
+  ssh jumpy 'kubectl -n netnl patch secret netnl-bridge --type merge -p '"'"'{"data":{"NETNL_BAZIBO_PLAY_SERVICE_ACCOUNT":null,"NETNL_BAZIBO_APPLE_KEY_ID":null,"NETNL_BAZIBO_APPLE_ISSUER_ID":null,"NETNL_BAZIBO_APPLE_PRIVATE_KEY":null}}'"'"''
+  ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'
+  ```
+
+- **Bazibo or the facade regresses on the new image** (`sha-9b98110`): back to `sha-087f79a`
+  (`@sha256:afc04514972184bc318b83b57605af11e1bf6e796c4cb34f4349a1485c412818`, the Nines image) at
+  once, the same steps as the Nines section's image rollback, plus three: first pause Argo CD's
+  automated sync (else self-heal undoes the next patch), then suspend the new CronJob
+  (`kubectl -n netnl patch cronjob netnl-bazibo-store-voided -p '{"spec":{"suspend":true}}'`),
+  and after the revert has synced, delete it if Argo CD did not prune it
+  (`kubectl -n netnl delete cronjob netnl-bazibo-store-voided --ignore-not-found`) and
+  `kubectl -n netnl rollout restart deploy/netnl deploy/netnl-admin` so both pods read the reverted
+  ConfigMap (the other CronJobs take the reverted image on their next run) (pause Argo CD's sync, `kubectl set image` on
+  `deploy/netnl` and `deploy/netnl-admin`, revert the commit on `main`, sync on again). The
+  database stays usable by the older image: the new image only *adds* columns
+  (`bazibo_device.app`, `.forgotten_on`, `.activations`; `bazibo_issuance.home`; the same on the
+  Nines tables), which the older image simply ignores. A device forgotten through
+  the new route then counts again under the old image (it ignores `forgotten_on`), and Zirabo's devices
+  count towards Bazibo's 10: the old limits only get stricter, nothing opens wider.
+
 ## Before it works
 
 1. Set `NETNL_UPSTREAM_ENDPOINT` in `configmap.yaml` to the instance's tailnet
