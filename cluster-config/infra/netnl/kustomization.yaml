@@ -10,5 +10,6 @@ resources:
   - funnel.yaml
   - prune-cronjob.yaml
   - bazibo-watch-cronjob.yaml
+  - store-voided-cronjob.yaml
   - measure-cronjob.yaml
   - admin.yaml

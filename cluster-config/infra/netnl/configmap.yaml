@@ -85,6 +85,30 @@ data:
   # written to the Secret all at once (scripts/switch-bazibo-smtp.sh).
   NETNL_BAZIBO_MAIL_REPLY_TO: "hallo@bazibo.nl"
 
+  # One code for all our apps (internetnl-cli#30; Mark 16 Dec 2026: "de
+  # appcode werkt voor 10 devices van die app en 3x een andere app"). PREVIEW:
+  # the apps call these routes only behind their 'test' flags.
+  # - The app registry: <app>:<devices in the code's home app>:<devices in each
+  #   other app>. A new app of ours is one more entry.
+  NETNL_BAZIBO_APP_LIMITS: "bazibo:10:3,zirabo:10:3"
+  # - A code is switched off at 50 activations over all apps (was 100).
+  NETNL_BAZIBO_AUTO_REVOKE_AT: "50"
+  # - Codes for store buyers: POST /bazibo/store-claim and
+  #   /bazibo/apple-notifications exist; each store answers 503 "off" until
+  #   its key is in the Secret `netnl-bridge` (README, "Store buyers' codes").
+  NETNL_BAZIBO_STORE_CLAIM: "1"
+  # - Who may call /bazibo/* from a browser: the app defaults (bazibo.nl,
+  #   the GitHub Pages copy, the Android and iOS apps) plus Zirabo's web
+  #   build (the Access-protected preview now, its own domain later). An
+  #   origin not on this list gets 403 "origin" and the app unlocks without
+  #   counting, so this only decides whether a device is counted.
+  NETNL_BAZIBO_ALLOWED_ORIGINS: "https://bazibo.nl,https://mwest2020.github.io,https://localhost,capacitor://localhost,https://honeybomb.pages.dev,https://honeybomb.westerweel.work"
+  NETNL_BAZIBO_PLAY_PRODUCTS: "work.westerweel.bazibo:unlock_all:bazibo,work.westerweel.zirabo:full_unlock:zirabo"
+  NETNL_BAZIBO_APPLE_PRODUCTS: "work.westerweel.bazibo:unlock_all:bazibo"
+  # - The five-language "10 in Bazibo, 3 in each other app" line in the code
+  #   mail and on the claim page: off until the apps' texts go live.
+  NETNL_BAZIBO_MAIL_ALL_APPS: "0"
+
   # Nines web unlock codes (internetnl-cli#29; Mark's "1. ok. 2. ok." of
   # 15 Dec 2026 on MWest2020/nines #50 and #82): the same pod, its own key,
   # salt, tables and routes (/nines/activate, /webhooks/stripe/nines,

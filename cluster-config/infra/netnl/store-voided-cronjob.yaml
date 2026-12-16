@@ -1,0 +1,54 @@
+# Store refunds (internetnl-cli#30, `netnl-admin bazibo store-voided`): once a
+# day, Google Play's voided purchases of the last 30 days for our Play apps;
+# the code of every refunded or voided order is revoked. Exits 0 with
+# "skipped" while NETNL_BAZIBO_PLAY_SERVICE_ACCOUNT is not in `netnl-bridge`;
+# exits 1 (a failed Job) when Google does not answer for one of the apps.
+# App Store refunds come in through /bazibo/apple-notifications instead.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: netnl-bazibo-store-voided
+spec:
+  schedule: "17 4 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: store-voided
+              image: ghcr.io/mwest2020/internetnl-cli:sha-9b98110@sha256:a0c1c42b4bc825392e322b5c2310a430dbcc74c5adefe02c25105d26df22a6ec
+              imagePullPolicy: IfNotPresent
+              command: ["netnl-admin", "bazibo", "store-voided"]
+              env:
+                - { name: HOME, value: /tmp }
+              envFrom:
+                - configMapRef: { name: netnl-config }
+                - secretRef:    { name: netnl-upstream }
+                # The Bazibo key and the Play service account.
+                - secretRef:    { name: netnl-bridge }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              volumeMounts:
+                - { name: data, mountPath: /data }
+                - { name: tmp,  mountPath: /tmp }
+              resources:
+                requests: { cpu: "10m", memory: "64Mi" }
+                limits:   { cpu: "250m", memory: "128Mi" }
+          volumes:
+            - name: data
+              persistentVolumeClaim: { claimName: netnl-data }
+            - name: tmp
+              emptyDir: {}
