@@ -197,8 +197,11 @@ Steps (a kubeconfig for `netnl`, or `ssh jumpy kubectl`):
    PY
    ```
 
-2. Check (no kubeconfig): a fake Play token must answer `402` (Play on; `503` = key missing, `502` =
-   the service account has no access to that app in Play Console):
+2. Check (no kubeconfig): a fake Play token must answer `402` `not-paid` (Play on; `503` = key
+   missing; `502` `store` = Google could not be asked about that app: the service account has no
+   access to it in Play Console yet (Google 404 `applicationNotFound` or 401 `permissionDenied`),
+   or a Google outage; the facade log line `event=bazibo-store-unavailable ... reason=play http 404
+   applicationNotFound` says which):
 
    ```sh
    curl -s -w ' %{http_code}\n' -X POST https://api.westerweel.work/bazibo/store-claim -H 'Origin: https://localhost' \
@@ -207,12 +210,16 @@ Steps (a kubeconfig for `netnl`, or `ssh jumpy kubectl`):
    ```
 
    Apple: the same with `{"store":"apple","bundle":"work.westerweel.bazibo","product":"unlock_all","transaction":"1"}`
-   answers `402` when the key works (`502`: key or issuer id wrong).
+   answers `402` when the key works (`502`: key or issuer id wrong, or the key has no access to
+   that app).
 
 3. App Store refunds: in App Store Connect › Bazibo › App Information › App Store Server
    Notifications, Production Server URL `https://api.westerweel.work/bazibo/apple-notifications`,
    Version 2. Play refunds: the CronJob `netnl-bazibo-store-voided` (04:17 daily) runs
-   `netnl-admin bazibo store-voided` ("skipped" while the Play key is missing).
+   `netnl-admin bazibo store-voided` ("skipped" while the Play key is missing). A package the
+   service account has no access to yet is skipped with `warning: no Play access for <package>`
+   in the job log and the job still completes; any other failure, or no package reachable at
+   all, fails the job.
 
 Roll back:
 
@@ -228,6 +235,11 @@ Roll back:
   ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'
   ```
 
+- **The store no-access fix regresses** (`sha-1224193`, internetnl-cli#32: no access to an app is
+  `502 store` instead of `402`, and `store-voided` warns instead of failing): back to `sha-9b98110`
+  (`@sha256:a0c1c42b4bc825392e322b5c2310a430dbcc74c5adefe02c25105d26df22a6ec`) by reverting that
+  commit on `main` (no migration, no ConfigMap change; with Argo CD paused, `kubectl -n netnl set
+  image` on `deploy/netnl` and `deploy/netnl-admin` first if it is urgent).
 - **Bazibo or the facade regresses on the new image** (`sha-9b98110`): back to `sha-087f79a`
   (`@sha256:afc04514972184bc318b83b57605af11e1bf6e796c4cb34f4349a1485c412818`, the Nines image) at
   once, the same steps as the Nines section's image rollback, plus three: first pause Argo CD's
