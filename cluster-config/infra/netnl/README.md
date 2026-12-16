@@ -165,11 +165,13 @@ The apps call them only behind their `'test'` flags.
 
 Steps (a kubeconfig for `netnl`, or `ssh jumpy kubectl`):
 
-1. Send whichever keys exist, without printing a value:
+1. Send whichever keys exist, without printing a value (the restart runs only when the patch
+   went through):
 
    ```sh
-   python3 - <<'PY' | ssh jumpy 'kubectl -n netnl patch secret netnl-bridge --type merge --patch-file /dev/stdin'
-   import base64, glob, json, os
+   set -o pipefail
+   python3 - <<'PY' | ssh jumpy 'kubectl -n netnl patch secret netnl-bridge --type merge --patch-file /dev/stdin' && ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'
+   import base64, json, os
    h = os.path.expanduser
    vals = {}
    sa = h("~/.config/issuer/play-service-account.json")
@@ -177,8 +179,15 @@ Steps (a kubeconfig for `netnl`, or `ssh jumpy kubectl`):
        vals["NETNL_BAZIBO_PLAY_SERVICE_ACCOUNT"] = json.dumps(json.load(open(sa)))
    env = h("~/.config/issuer/apple-iap.env")
    if os.path.exists(env):
-       kv = dict(l.strip().split("=", 1) for l in open(env) if "=" in l)
-       (p8,) = glob.glob(h(f"~/.config/issuer/SubscriptionKey_{kv['KEY_ID']}.p8"))
+       kv = {}
+       for line in open(env):
+           line = line.strip()
+           if line and not line.startswith("#") and "=" in line:
+               k, v = line.removeprefix("export ").split("=", 1)
+               kv[k.strip()] = v.strip().strip('"').strip("'")
+       p8 = h(f"~/.config/issuer/SubscriptionKey_{kv['KEY_ID']}.p8")
+       if not os.path.exists(p8):
+           raise SystemExit(f"missing {p8}")
        vals["NETNL_BAZIBO_APPLE_KEY_ID"] = kv["KEY_ID"]
        vals["NETNL_BAZIBO_APPLE_ISSUER_ID"] = kv["ISSUER_ID"]
        vals["NETNL_BAZIBO_APPLE_PRIVATE_KEY"] = open(p8).read().strip()
@@ -186,7 +195,6 @@ Steps (a kubeconfig for `netnl`, or `ssh jumpy kubectl`):
        raise SystemExit("no store key on this host yet")
    print(json.dumps({"data": {k: base64.b64encode(v.encode()).decode() for k, v in vals.items()}}))
    PY
-   ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'
    ```
 
 2. Check (no kubeconfig): a fake Play token must answer `402` (Play on; `503` = key missing, `502` =
@@ -208,9 +216,10 @@ Steps (a kubeconfig for `netnl`, or `ssh jumpy kubectl`):
 
 Roll back:
 
-- **Only the store claim is wrong**: `NETNL_BAZIBO_STORE_CLAIM: "0"` in the ConfigMap (the routes
-  are gone, every app falls back to "try later"; no code already given out changes), or remove a
-  store's keys and restart:
+- **Only the store claim is wrong**: `NETNL_BAZIBO_STORE_CLAIM: "0"` in the ConfigMap, and once
+  Argo CD has synced it `ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'` (the pods read
+  the ConfigMap only at start). The routes are gone, every app falls back to "try later"; no code
+  already given out changes. Or remove a store's keys and restart:
 
   ```sh
   ssh jumpy 'kubectl -n netnl patch secret netnl-bridge --type merge -p '"'"'{"data":{"NETNL_BAZIBO_PLAY_SERVICE_ACCOUNT":null,"NETNL_BAZIBO_APPLE_KEY_ID":null,"NETNL_BAZIBO_APPLE_ISSUER_ID":null,"NETNL_BAZIBO_APPLE_PRIVATE_KEY":null}}'"'"''
@@ -219,7 +228,12 @@ Roll back:
 
 - **Bazibo or the facade regresses on the new image** (`sha-9b98110`): back to `sha-087f79a`
   (`@sha256:afc04514972184bc318b83b57605af11e1bf6e796c4cb34f4349a1485c412818`, the Nines image) at
-  once, the same steps as the Nines section's image rollback (pause Argo CD's sync, `kubectl set image` on
+  once, the same steps as the Nines section's image rollback, plus three: suspend the new CronJob
+  right away (`kubectl -n netnl patch cronjob netnl-bazibo-store-voided -p '{"spec":{"suspend":true}}'`),
+  and after the revert has synced, delete it if Argo CD did not prune it
+  (`kubectl -n netnl delete cronjob netnl-bazibo-store-voided --ignore-not-found`) and
+  `kubectl -n netnl rollout restart deploy/netnl deploy/netnl-admin` so both pods read the reverted
+  ConfigMap (the other CronJobs take the reverted image on their next run) (pause Argo CD's sync, `kubectl set image` on
   `deploy/netnl` and `deploy/netnl-admin`, revert the commit on `main`, sync on again). The
   database stays usable by the older image: the new image only *adds* columns
   (`bazibo_device.app`, `.forgotten_on`, `.activations`; `bazibo_issuance.home`; the same on the

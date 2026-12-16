@@ -16,6 +16,9 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
+      # A hung run (Google not answering, a locked database) must not block
+      # every later day under concurrencyPolicy Forbid.
+      activeDeadlineSeconds: 600
       template:
         spec:
           restartPolicy: Never
@@ -35,7 +38,9 @@ spec:
               envFrom:
                 - configMapRef: { name: netnl-config }
                 - secretRef:    { name: netnl-upstream }
-                # The Bazibo key and the Play service account.
+                # The Bazibo key and the Play service account (`netnl-admin`
+                # loads the full settings, so the upstream Secret is needed
+                # too, as for netnl-bazibo-watch).
                 - secretRef:    { name: netnl-bridge }
               securityContext:
                 allowPrivilegeEscalation: false
