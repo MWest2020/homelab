@@ -216,7 +216,9 @@ Steps (a kubeconfig for `netnl`, or `ssh jumpy kubectl`):
 
 Roll back:
 
-- **Only the store claim is wrong**: `NETNL_BAZIBO_STORE_CLAIM: "0"` in the ConfigMap, and once
+- **Only the store claim is wrong** (once the Play key is in, `NETNL_BAZIBO_STORE_CLAIM: "0"` does
+  not stop the CronJob `netnl-bazibo-store-voided`: set `suspend: true` on it in git, or remove
+  the Play key): `NETNL_BAZIBO_STORE_CLAIM: "0"` in the ConfigMap, and once
   Argo CD has synced it `ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'` (the pods read
   the ConfigMap only at start). The routes are gone, every app falls back to "try later"; no code
   already given out changes. Or remove a store's keys and restart:
@@ -228,8 +230,9 @@ Roll back:
 
 - **Bazibo or the facade regresses on the new image** (`sha-9b98110`): back to `sha-087f79a`
   (`@sha256:afc04514972184bc318b83b57605af11e1bf6e796c4cb34f4349a1485c412818`, the Nines image) at
-  once, the same steps as the Nines section's image rollback, plus three: suspend the new CronJob
-  right away (`kubectl -n netnl patch cronjob netnl-bazibo-store-voided -p '{"spec":{"suspend":true}}'`),
+  once, the same steps as the Nines section's image rollback, plus three: first pause Argo CD's
+  automated sync (else self-heal undoes the next patch), then suspend the new CronJob
+  (`kubectl -n netnl patch cronjob netnl-bazibo-store-voided -p '{"spec":{"suspend":true}}'`),
   and after the revert has synced, delete it if Argo CD did not prune it
   (`kubectl -n netnl delete cronjob netnl-bazibo-store-voided --ignore-not-found`) and
   `kubectl -n netnl rollout restart deploy/netnl deploy/netnl-admin` so both pods read the reverted
