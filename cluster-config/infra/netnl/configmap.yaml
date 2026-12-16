@@ -85,6 +85,26 @@ data:
   # written to the Secret all at once (scripts/switch-bazibo-smtp.sh).
   NETNL_BAZIBO_MAIL_REPLY_TO: "hallo@bazibo.nl"
 
+  # Nines web unlock codes (internetnl-cli#29; Mark's "1. ok. 2. ok." of
+  # 15 Dec 2026 on MWest2020/nines #50 and #82): the same pod, its own key,
+  # salt, tables and routes (/nines/activate, /webhooks/stripe/nines,
+  # /nines/claim). OFF until NETNL_NINES_SIGNING_KEY is in the Secret
+  # `netnl-bridge` (README, "Nines"); a wrong Nines value turns Nines off
+  # (log event=nines-config-error) and never stops Bazibo.
+  # PREVIEW PHASE (Stripe TEST mode only, the issuer's TEST key): codes from a
+  # test payment open only the hints preview (it checks this public key), never
+  # worldofnines.com. Live is Mark's word: then the real key's public half
+  # (koZHTaYk..., nines src/core/unlock.ts), the live Payment Link, no
+  # NETNL_NINES_STRIPE_ALLOW_TEST_MODE, no NETNL_NINES_LINK_BASE, and the
+  # preview origin out of NETNL_NINES_ALLOWED_ORIGINS.
+  NETNL_NINES_PUBLIC_KEY: "2KtpGomIJJ8YXe2lPbdUSq4tbj3mijQsj-E1jMnrX7g"
+  NETNL_NINES_STRIPE_PAYMENT_LINK_ID: "plink_1UmunNEDglu1wL0WwjbXvx2l"
+  NETNL_NINES_STRIPE_ALLOW_TEST_MODE: "1"
+  NETNL_NINES_ALLOWED_ORIGINS: "https://worldofnines.com,https://mwest2020.github.io,https://nines-hints-preview.pages.dev"
+  NETNL_NINES_LINK_BASE: "https://nines-hints-preview.pages.dev/#unlock="
+  # The code mail goes through Soverin like Bazibo's, as "Nines <mark@westerweel.work>".
+  NETNL_NINES_MAIL_REPLY_TO: "mark@westerweel.work"
+
   NETNL_DB: "/data/netnl.sqlite3"
   NETNL_HOST: "0.0.0.0"
   NETNL_PORT: "8000"
