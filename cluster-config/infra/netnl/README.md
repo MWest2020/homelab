@@ -122,8 +122,33 @@ Steps (they need a kubeconfig for `netnl`, homelab #128; `<admin-host>` is where
    names the variable). `~/.local/bin/nines-mint preview-check` prints a `NINES1.` code; revoke it with
    `~/.local/bin/nines-mint --revoke <code_id>`.
 
-Roll back: remove the four keys (`kubectl -n netnl patch secret netnl-bridge --type json -p '[{"op":"remove","path":"/data/NETNL_NINES_SIGNING_KEY"}]'`)
-and restart; Nines is off, Bazibo untouched. The game keeps every unlock (offline first).
+Roll back, two cases:
+
+- **Only Nines is wrong** (Bazibo answers as before): remove the four keys (a merge patch with
+  `null`, so it also works when a key is already gone) and restart both pods that read the Secret.
+  Nines is off, Bazibo untouched. The game keeps every unlock (offline first).
+
+  ```sh
+  kubectl -n netnl patch secret netnl-bridge --type merge -p '{"data":{"NETNL_NINES_SIGNING_KEY":null,"NETNL_NINES_DEVICE_SALT":null,"NETNL_NINES_STRIPE_WEBHOOK_SECRET":null,"NETNL_NINES_STRIPE_API_KEY":null}}'
+  kubectl -n netnl rollout restart deploy/netnl deploy/netnl-admin
+  ```
+
+- **Bazibo or the facade regresses on the new image**: back to `sha-eb17a75` at once, without
+  waiting for CI. Pause Argo CD's automated sync, set the old image on both Deployments, then
+  revert this pull request's commit on `main` (that also takes the CronJobs, the ConfigMap and
+  the admin env back) and turn automated sync on again.
+
+  ```sh
+  kubectl -n argocd patch application netnl --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+  OLD=ghcr.io/mwest2020/internetnl-cli:sha-eb17a75@sha256:b5f3d603df02cc43c8342fcef988e27001ed367ac8d04fbf8ae9d211e5ec7be0
+  kubectl -n netnl set image deploy/netnl facade=$OLD
+  kubectl -n netnl set image deploy/netnl-admin admin=$OLD
+  # after the revert is on main:
+  kubectl -n argocd patch application netnl --type merge -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}'
+  ```
+
+  The database stays usable by `sha-eb17a75`: `sha-087f79a` only adds tables (`nines_issuance`,
+  `nines_device`, `nines_revoked`, `nines_watch`, all `IF NOT EXISTS`) and changes none of Bazibo's.
 
 ## Before it works
 
