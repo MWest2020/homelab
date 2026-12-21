@@ -1,0 +1,76 @@
+# Lantri (working name; repository MWest2020/theauditflow): read-only audit preparation.
+# Dev preview on SAMPLE DATA ONLY: made-up documents of a fictional company and fixed example
+# answers. No real documents, no model calls. Reached only through lantri-auth (Keycloak login);
+# the NetworkPolicy keeps every other pod out, because the API trusts the proxy's e-mail header.
+# New build: the image job in theauditflow prints `image: ghcr.io/...:sha-<c>@sha256:<d>`; put it below.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lantri-config
+  labels: { app: lantri, component: api }
+data:
+  DISPLAY_NAME: "Lantri"
+  BASE_URL: "https://lantri.westerweel.work"
+  AUTH_MODE: "forwarded_user"
+  ALLOWED_USERS: "mark@westerweel.work,markwesterweel@gmail.com"
+  DATA_MODE: "sample"
+  DATA_CLASS: "synthetic"
+  LLM_PROVIDER: "fake"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lantri-api
+  labels: { app: lantri, component: api }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: lantri, component: api }
+  template:
+    metadata:
+      labels: { app: lantri, component: api }
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets: [{ name: ghcr-pull }]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: ghcr.io/mwest2020/theauditflow:sha-5221d32@sha256:b9919e3c51c1e1c9a4f8672f1e7324812bf1cedc748d43d7c3c9d99c2e404cf5
+          args: ["api"]
+          envFrom:
+            - configMapRef: { name: lantri-config }
+          ports:
+            - { name: http, containerPort: 8000 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests: { cpu: "20m", memory: "128Mi" }
+            limits:   { cpu: "500m", memory: "384Mi" }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lantri-api
+  labels: { app: lantri, component: api }
+spec:
+  selector: { app: lantri, component: api }
+  ports:
+    - { name: http, port: 8000, targetPort: http }

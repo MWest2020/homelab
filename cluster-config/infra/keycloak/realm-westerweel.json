@@ -48,6 +48,27 @@
       "attributes": {
         "post.logout.redirect.uris": "https://wordsworth.westerweel.work/*"
       }
+    },
+    {
+      "clientId": "lantri",
+      "name": "Lantri (theauditflow preview)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "secret": "${LANTRI_CLIENT_SECRET}",
+      "redirectUris": [
+        "https://lantri.westerweel.work/oauth2/callback"
+      ],
+      "webOrigins": [
+        "https://lantri.westerweel.work"
+      ],
+      "fullScopeAllowed": true,
+      "attributes": {
+        "post.logout.redirect.uris": "https://lantri.westerweel.work/*"
+      }
     }
   ],
   "duplicateEmailsAllowed": false,

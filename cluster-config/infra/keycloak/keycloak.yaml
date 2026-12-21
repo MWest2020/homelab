@@ -74,6 +74,10 @@ spec:
             - name: WORDSWORTH_CLIENT_SECRET
               valueFrom:
                 secretKeyRef: { name: wordsworth-oidc, key: client_secret }
+            # Copy of `lantri-oidc` (namespace lantri), for the theauditflow preview.
+            - name: LANTRI_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: lantri-oidc, key: client_secret }
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
               valueFrom:
                 secretKeyRef: { name: keycloak-admin, key: username }
