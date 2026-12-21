@@ -471,7 +471,9 @@ def selfscan_session() -> httpx.Client:
     submitted: set[str] = set()   # one submit per form kind, never a retry: a
     #                               wrong password or code must not turn into
     #                               a run of failed logins and a lockout
-    r = _get(s, WW, "/oauth2/start?rd=%2F")
+    # kc_idp_hint= (empty): Keycloak's own form, not the default straight-to-
+    # Google (the only override wordsworth-auth allows; runbook keycloak.md).
+    r = _get(s, WW, "/oauth2/start?kc_idp_hint=&rd=%2F")
     for _ in range(15):
         if r.status_code in (301, 302, 303, 307):
             loc = urllib.parse.urljoin(str(r.url), r.headers["location"])

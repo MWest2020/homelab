@@ -109,6 +109,7 @@ Keycloak default.
 |---|---|
 | Realm settings, clients `wanderer`, `wordsworth`, `lantri`, realm roles `beheer`/`lezer`, TOTP as default required action | `realm-westerweel.json` |
 | First-broker-login flow `google-first-login` | `realm-extra/realm-sync.sh` (step 4) |
+| Browser flow `browser-google` (copy of `browser`, IdP redirector defaults to `google`), bound to client `wanderer` | `realm-extra/realm-sync.sh` (step 6) |
 | Identity provider `google` | `realm-extra/idp-google.json`, applied by `realm-sync.sh` (step 5) |
 | How it is applied | `realm-sync-job.yaml` (PostSync Job, runs `realm-sync.sh`) |
 
@@ -187,9 +188,41 @@ realm fully in git, Google login for Lantri".
   would be the way to drop the password there; the required actions
   `webauthn-register-passwordless` are enabled but no flow uses them. A
   proposal, not built.
-- **Lantri goes straight to Google**: its oauth2-proxy sends `kc_idp_hint=google`
-  (see the Lantri runbook). Other clients still show the Keycloak form, which
-  now has a "Google" button.
+- **Every app goes straight to Google** (since 2026-12-22): the login never
+  shows Keycloak's form, it lands on Google's account chooser.
+
+  | App | How | Keycloak form instead (no Google account) |
+  |---|---|---|
+  | Lantri | `lantri-auth` (oauth2-proxy) sends `kc_idp_hint=google`, fixed in `--login-url` | sign in at the account page first (below) |
+  | Wordsworth | `wordsworth-auth` (oauth2-proxy, alpha config `oauth2-proxy-alpha.yaml`) sends `kc_idp_hint=google` by default | `https://wordsworth.westerweel.work/oauth2/start?kc_idp_hint=` |
+  | Wanderer | its own OIDC client can't add parameters, so Keycloak does it: client `wanderer` has browser-flow override `browser-google` (realm-sync step 6) | sign in at the account page first (below) |
+
+  Same user, same token: a Google login links to the existing realm user, and
+  the ID token is built from that user and the client's scopes, not from how
+  they logged in. `email_verified` comes from the user record (`true` for
+  `mark`), and `syncMode: IMPORT` means Google never overwrites it or the
+  e-mail after the first link. Only `acr` can differ. Wordsworth checks
+  `email` and `email_verified`; neither client has a `groups` mapper, so no
+  token carries `groups` either way.
+
+**Without a Google account** (or with one that isn't linked): a realm user
+with a password and TOTP gets in like this.
+
+- **Wordsworth:** open
+  `https://wordsworth.westerweel.work/oauth2/start?kc_idp_hint=` (the empty
+  value is the only override `wordsworth-auth` accepts). Keycloak shows its form:
+  username or e-mail, password, then the 6-digit code from the authenticator
+  app (a new user sets that up on first login). Then you are in Wordsworth.
+  The security report's test user logs in this way every week.
+- **Wanderer and Lantri:** first sign in at
+  `https://iam.westerweel.work/realms/westerweel/account/` (same form:
+  password, then the code). Then open `https://wanderer.westerweel.work/ui/`
+  or `https://lantri.westerweel.work/`: Keycloak's session cookie comes before
+  the Google redirect in the flow, so you go straight in. The session lasts
+  30 minutes idle, 10 hours at most; after that, sign in at the account page
+  again. (Signing in through the Wordsworth link above sets the same session.)
+- Keycloak's form also keeps its "Google" button, so a Google user who lands
+  there can still choose Google.
 
 **The Secret is the switch.** `keycloak-google` in namespace `keycloak`, keys
 `client_id` and `client_secret`, is mounted `optional` into the sync Job. No
@@ -220,8 +253,12 @@ A consent screen in *Testing* status makes Google refresh tokens expire after
 only matters for who may log in: in *Testing* only the listed test users can.
 
 **Turn it off**: delete the Secret and sync (the IdP is disabled; links are
-kept), or disable `google` in the admin console. Lantri then shows the
-password form again (the hint is ignored for a disabled IdP).
+kept), or disable `google` in the admin console. All three apps then show the
+password form again (the hint and the redirector's default are ignored for a
+disabled IdP). To send only Wanderer back to the form, take it out of
+`GF_CLIENTS` in `realm-sync.sh` **and** clear its override by hand (the sync
+never removes one): admin console, client `wanderer`, *Advanced*,
+*Authentication flow overrides*, Browser Flow empty.
 
 **Checks**:
 
@@ -229,6 +266,13 @@ password form again (the hint is ignored for a disabled IdP).
 kubectl -n keycloak logs job/keycloak-realm-sync | tail -3     # "Google-IdP aangemaakt/bijgewerkt"
 curl -s -o /dev/null -w '%{http_code}\n' https://iam.westerweel.work/realms/westerweel/broker/google/endpoint   # 502 once the IdP exists (Keycloak: callback without state); 404 before
 curl -s -o /dev/null -w '%{http_code}\n' https://iam.westerweel.work/realms/westerweel/broker/other/endpoint    # 404 (edge)
+# straight to Google: each ends at accounts.google.com
+for u in https://wordsworth.westerweel.work/ https://wanderer.westerweel.work/ui/login https://lantri.westerweel.work/; do
+  curl -s -L -o /dev/null -w '%{url_effective}\n' --max-redirs 6 -c /tmp/kc-chk "$u" | cut -d? -f1
+done
+# the Wordsworth fallback: Keycloak's form (prints 'name="password"')
+curl -s -L -c /tmp/kc-chk 'https://wordsworth.westerweel.work/oauth2/start?kc_idp_hint=' | grep -o 'name="password"' | head -1
+kubectl -n keycloak logs job/keycloak-realm-sync | grep browser-google   # "client wanderer: browser-flow browser-google ..."
 ```
 
 ## Gotchas

@@ -116,5 +116,42 @@ elif $K get identity-provider/instances/google -r $R >/dev/null 2>&1; then
 else
   echo "Google-IdP overgeslagen: Secret keycloak-google bestaat nog niet (runbook keycloak.md)"
 fi
+
+# 6. Rechtstreeks naar Google voor clients die zelf geen kc_idp_hint kunnen
+#    meesturen (Wanderer: eigen OIDC-client, geen extra parameters). Een kopie
+#    van de browser-flow waarin de Identity Provider Redirector `google` als
+#    standaard heeft, gekoppeld aan die clients als browser-flow-override. De
+#    cookie-stap staat ervoor: wie al een Keycloak-sessie heeft (ook via de
+#    wachtwoordpagina van het accountportaal), komt meteen binnen. Bestaat de
+#    IdP niet of staat hij uit, dan slaat de redirector zichzelf over en
+#    verschijnt het gewone formulier. Na stap 2, want partialImport schrijft
+#    de clients opnieuw en daarmee de override weg.
+#    Flows met een oauth2-proxy (wordsworth, lantri) hebben dit niet nodig:
+#    die sturen de hint zelf mee.
+GF=browser-google
+GF_CLIENTS="wanderer"
+$K get authentication/flows -r $R --fields alias --format csv --noquotes > "$TMP/flows.txt"
+if ! grep -qx "$GF" "$TMP/flows.txt"; then
+  $K create authentication/flows/browser/copy -r $R -s newName=$GF
+  echo "flow $GF aangemaakt (kopie van browser)"
+fi
+redir=$($K get authentication/flows/$GF/executions -r $R --fields id,providerId,authenticationConfig   --format csv --noquotes | grep ',identity-provider-redirector,' || true)
+[ -n "$redir" ] || { echo "flow $GF heeft geen identity-provider-redirector" >&2; exit 1; }
+redir_id=$(echo "$redir" | cut -d, -f1)
+redir_cfg=$(echo "$redir" | cut -d, -f3)
+if [ -z "$redir_cfg" ]; then
+  $K create authentication/executions/$redir_id/config -r $R \
+    -s alias=$GF-default -s config.defaultProvider=google
+else
+  $K update authentication/config/$redir_cfg -r $R -s config.defaultProvider=google
+fi
+gf_id=$($K get authentication/flows -r $R --fields id,alias --format csv --noquotes | grep ",$GF\$" | cut -d, -f1)
+for c in $GF_CLIENTS; do
+  cid=$($K get clients -r $R -q clientId=$c --fields id --format csv --noquotes)
+  [ -n "$cid" ] || { echo "client $c ontbreekt" >&2; exit 1; }
+  $K update clients/$cid -r $R -s "authenticationFlowBindingOverrides.browser=$gf_id"
+  echo "client $c: browser-flow $GF (standaard Google)"
+done
+
 rm -f "$TMP/realm.json" "$TMP/flows.txt"
 echo "realm $R bijgewerkt uit git"
