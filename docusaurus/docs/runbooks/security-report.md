@@ -115,7 +115,9 @@ so it has one; the tool enrolled it on its first login and keeps the secret.
   0600, not in git): `SELFSCAN_USER`, `SELFSCAN_EMAIL`, `SELFSCAN_PASSWORD`,
   `SELFSCAN_TOTP_SECRET`.
 - `layer2.selfscan_session()` logs in through oauth2-proxy exactly like a
-  browser (form login, then a TOTP code), and checks that Wordsworth itself
+  browser without a Google account: `/oauth2/start?kc_idp_hint=` (Wordsworth
+  goes straight to Google otherwise, which the tool refuses as leaving our
+  hosts), form login, then a TOTP code, and checks that Wordsworth itself
   recognises the caller before testing anything. Each form is submitted at
   most once: an error on a Keycloak form, or the same form coming back, stops
   the login (one failed attempt, never a lockout). It refuses an env file that

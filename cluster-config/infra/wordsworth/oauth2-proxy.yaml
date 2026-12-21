@@ -44,18 +44,12 @@ spec:
         - name: oauth2-proxy
           image: quay.io/oauth2-proxy/oauth2-proxy:v7.13.0
           args:
-            - --provider=oidc
-            - --oidc-issuer-url=https://iam.westerweel.work/realms/westerweel
-            - --client-id=wordsworth
+            # Provider, upstream, listen address and the Authorization header
+            # live in the alpha config (oauth2-proxy-alpha.yaml): that is where
+            # the login URL gets kc_idp_hint=google, straight to Google, with
+            # /oauth2/start?kc_idp_hint= as the way to Keycloak's own form.
+            - --alpha-config=/etc/oauth2-proxy/alpha/oauth2-proxy-alpha.yaml
             - --redirect-url=https://wordsworth.westerweel.work/oauth2/callback
-            - --upstream=http://wordsworth-api:8000
-            - --http-address=0.0.0.0:4180
-            # Het ID-token gaat mee naar boven; wordsworth verifieert het zelf.
-            - --pass-authorization-header=true
-            - --set-authorization-header=true
-            # Geen e-mailkop als waarheid: die is niet ondertekend.
-            - --pass-basic-auth=false
-            - --pass-user-headers=false
             # Wie mag naar binnen: iedereen die het realm toelaat. Het realm
             # laat geen zelfregistratie toe, dus dat is de afgeschermde lijst.
             - --email-domain=*
@@ -66,8 +60,8 @@ spec:
             - --cookie-secure=true
             - --cookie-samesite=lax
             - --cookie-expire=10h
-            # Het token dat we doorgeven (--pass-authorization-header) leeft
-            # zo lang als Keycloak's access-token (standaard 5 minuten); de
+            # Het token dat we doorgeven (Authorization in de alpha-config)
+            # leeft zo lang als Keycloak's access-token (standaard 5 minuten); de
             # api weigert een verlopen token en stuurt naar /console/login, die
             # om een api-sleutel vraagt. Zonder verversing gebeurde dat vijf
             # minuten na elke login (2026-10-24). Ververs dus ruim daarbinnen.
@@ -76,9 +70,6 @@ spec:
             # ziet Kubernetes een inlogpagina aan voor een gezonde app.
             - --skip-auth-route=^/health$
           env:
-            - name: OAUTH2_PROXY_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef: { name: wordsworth-oidc, key: client_secret }
             - name: OAUTH2_PROXY_COOKIE_SECRET
               valueFrom:
                 secretKeyRef: { name: wordsworth-oidc, key: cookie_secret }
@@ -88,6 +79,9 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: alpha-config, mountPath: /etc/oauth2-proxy/alpha, readOnly: true }
+            - { name: oidc-secret, mountPath: /etc/oauth2-proxy/secret, readOnly: true }
           readinessProbe:
             httpGet: { path: /ping, port: 4180 }
             periodSeconds: 15
@@ -98,6 +92,14 @@ spec:
           resources:
             requests: { cpu: "10m", memory: "64Mi" }
             limits:   { cpu: "500m", memory: "256Mi" }
+      volumes:
+        - name: alpha-config
+          configMap: { name: wordsworth-auth-alpha }
+        - name: oidc-secret
+          secret:
+            secretName: wordsworth-oidc
+            items:
+              - { key: client_secret, path: client_secret }
 ---
 apiVersion: v1
 kind: Service

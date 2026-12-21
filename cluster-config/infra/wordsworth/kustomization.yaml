@@ -11,3 +11,8 @@ resources:
   - api-tailscale-https.yaml
   - proxygroup.yaml
   - tunnel.yaml
+# oauth2-proxy's alpha config; hash-suffixed, so a change rolls wordsworth-auth.
+configMapGenerator:
+  - name: wordsworth-auth-alpha
+    files:
+      - oauth2-proxy-alpha.yaml

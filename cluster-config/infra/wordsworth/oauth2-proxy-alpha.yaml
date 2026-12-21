@@ -1,0 +1,60 @@
+# oauth2-proxy alpha config for wordsworth-auth (see oauth2-proxy.yaml).
+#
+# Why alpha config: it is the only way to send an extra parameter to Keycloak's
+# login URL that a request may override. `kc_idp_hint=google` sends everyone
+# straight to Google (Keycloak skips its own form); `/oauth2/start?kc_idp_hint=`
+# (empty value, the only override allowed) skips that and shows Keycloak's form
+# with username, password + TOTP and a Google button: the way in for a realm
+# user without a Google account, and for the security report's test user.
+#
+# Upstream, headers and provider were generated from the previous flags with
+# `oauth2-proxy --convert-config-to-alpha` (v7.13.0) and kept as generated;
+# only kc_idp_hint and clientSecretFile are new. The other flags (cookie,
+# redirect URL, email domain, skip-auth-route) stay on the command line.
+server:
+  BindAddress: 0.0.0.0:4180
+upstreamConfig:
+  upstreams:
+    - id: /
+      path: /
+      uri: http://wordsworth-api:8000
+      flushInterval: 1s
+      passHostHeader: true
+      proxyWebSockets: true
+      timeout: 30s
+# Was --pass-authorization-header: the ID token goes up; wordsworth verifies it.
+injectRequestHeaders:
+  - name: Authorization
+    values:
+      - claim: id_token
+        prefix: 'Bearer '
+# Was --set-authorization-header.
+injectResponseHeaders:
+  - name: Authorization
+    values:
+      - claim: id_token
+        prefix: 'Bearer '
+# No X-Forwarded-User/-Email headers (was --pass-user-headers=false) and no
+# basic auth (was --pass-basic-auth=false): those are simply not listed above.
+providers:
+  - id: oidc=wordsworth
+    provider: oidc
+    clientID: wordsworth
+    # Secret wordsworth-oidc, key client_secret, mounted as a file. Alpha
+    # config does not read OAUTH2_PROXY_CLIENT_SECRET.
+    clientSecretFile: /etc/oauth2-proxy/secret/client_secret
+    oidcConfig:
+      issuerURL: https://iam.westerweel.work/realms/westerweel
+      emailClaim: email
+      groupsClaim: groups
+      userIDClaim: email
+      audienceClaims: [aud]
+      insecureSkipNonce: true
+    loginURLParameters:
+      - name: approval_prompt
+        default: [force]
+      # Straight to Google. Overridable only with an empty value.
+      - name: kc_idp_hint
+        default: [google]
+        allow:
+          - value: ""

@@ -26,6 +26,11 @@ same verified e-mail as, an existing realm user. See *Google login (SSO)* in the
 runbook. oauth2-proxy overwrites `--login-url` with the discovered one, so `auth.yaml` turns
 discovery off and lists the endpoints itself.
 
+Without a Google account: sign in at `https://iam.westerweel.work/realms/westerweel/account/`
+first (password + TOTP), then open Lantri; Keycloak's session cookie skips the Google redirect.
+Wordsworth and Wanderer go straight to Google too; see *Without a Google account* in the
+Keycloak runbook.
+
 Until the Google identity provider exists (Secret `keycloak/keycloak-google`), or when it is
 disabled, Keycloak ignores the hint and shows its password + TOTP form, as before. To force the
 password form while Google is on, remove the `--login-url`/`--skip-oidc-discovery` lines and

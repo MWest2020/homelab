@@ -23,7 +23,8 @@
 # En OVERWRITE op rollen maakt `beheer` en `lezer` opnieuw aan: wie ze in de
 # console aan een gebruiker geeft, is ze na de volgende sync kwijt.
 #
-# Daarnaast (realm-extra/realm-sync.sh): de first-broker-login-flow
+# Daarnaast (realm-extra/realm-sync.sh): de browser-flow `browser-google`
+# voor Wanderer (stap 6) en de first-broker-login-flow
 # `google-first-login` en de Google-IdP. Die IdP komt er alleen als het
 # Secret keycloak-google bestaat; zonder Secret slaat de Job hem over.
 apiVersion: batch/v1
