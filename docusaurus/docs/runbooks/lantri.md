@@ -18,6 +18,19 @@ replicas) → `lantri-auth:4180` (oauth2-proxy, Keycloak realm `westerweel`, cli
 `lantri-api:8000`. The API trusts the proxy's `X-Forwarded-Email` header and also checks it
 against `ALLOWED_USERS`; the NetworkPolicy `lantri-api` lets only the proxy pods in.
 
+## Login
+
+The proxy sends `kc_idp_hint=google` to Keycloak, so the login goes straight to Google (no
+Keycloak password form); a Google account is accepted only if it is linked to, or has the
+same verified e-mail as, an existing realm user. See *Google login (SSO)* in the Keycloak
+runbook. oauth2-proxy overwrites `--login-url` with the discovered one, so `auth.yaml` turns
+discovery off and lists the endpoints itself.
+
+Until the Google identity provider exists (Secret `keycloak/keycloak-google`), or when it is
+disabled, Keycloak ignores the hint and shows its password + TOTP form, as before. To force the
+password form while Google is on, remove the `--login-url`/`--skip-oidc-discovery` lines and
+the endpoint lines from `auth.yaml`.
+
 Manifests: `cluster-config/infra/lantri/`. Argo CD Application: `apps/infrastructure/lantri.yaml`,
 applied once by hand:
 
@@ -39,6 +52,7 @@ namespace `keycloak`), `ghcr-pull`.
 
 ```sh
 curl -sI https://lantri.westerweel.work/ | head -3        # 302 to iam.westerweel.work
+curl -s -o /dev/null -w '%{redirect_url}\n' https://lantri.westerweel.work/oauth2/start | grep -o 'kc_idp_hint=google' 
 curl -s https://lantri.westerweel.work/healthz             # {"status":"ok"}
 kubectl -n lantri get pods
 ```

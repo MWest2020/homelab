@@ -27,6 +27,17 @@ spec:
           args:
             - --provider=oidc
             - --oidc-issuer-url=https://iam.westerweel.work/realms/westerweel
+            # Straight to Google: kc_idp_hint=google makes Keycloak skip its own
+            # login form. oauth2-proxy has no flag for an extra auth parameter and
+            # with discovery on it overwrites --login-url with the discovered one
+            # (providers.go, v7.13.0), hence discovery off and the endpoints spelled
+            # out. Without a Google IdP in the realm Keycloak ignores the hint and
+            # shows the password form, so this is safe before the IdP exists.
+            - --skip-oidc-discovery=true
+            - --login-url=https://iam.westerweel.work/realms/westerweel/protocol/openid-connect/auth?kc_idp_hint=google
+            - --redeem-url=https://iam.westerweel.work/realms/westerweel/protocol/openid-connect/token
+            - --oidc-jwks-url=https://iam.westerweel.work/realms/westerweel/protocol/openid-connect/certs
+            - --profile-url=https://iam.westerweel.work/realms/westerweel/protocol/openid-connect/userinfo
             - --client-id=lantri
             - --redirect-url=https://lantri.westerweel.work/oauth2/callback
             - --upstream=http://lantri-api:8000
