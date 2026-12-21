@@ -16,6 +16,16 @@
 # Het bestand bevat plaatshouders voor de clientgeheimen; die worden hier uit
 # de gemounte Secrets ingevuld vóór het posten, zodat er geen geheim in git
 # staat. Gebruikers staan niet in het bestand en worden dus ook niet geraakt.
+#
+# NIETS WORDT VERWIJDERD. partialImport en de realm-update voegen toe en
+# overschrijven; een client, rol of IdP die uit git verdwijnt, blijft in
+# Keycloak staan tot iemand hem met de hand weghaalt (runbook keycloak.md).
+# En OVERWRITE op rollen maakt `beheer` en `lezer` opnieuw aan: wie ze in de
+# console aan een gebruiker geeft, is ze na de volgende sync kwijt.
+#
+# Daarnaast (realm-extra/realm-sync.sh): de first-broker-login-flow
+# `google-first-login` en de Google-IdP. Die IdP komt er alleen als het
+# Secret keycloak-google bestaat; zonder Secret slaat de Job hem over.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -39,42 +49,9 @@ spec:
       containers:
         - name: sync
           image: quay.io/keycloak/keycloak:26.4.2
-          command: ["/bin/bash", "-c"]
-          args:
-            - |
-              set -euo pipefail
-              K=/opt/keycloak/bin/kcadm.sh
-              for i in $(seq 1 30); do
-                if $K config credentials --server http://keycloak-server:8080 --realm master \
-                     --user "$KC_ADMIN_USER" --password "$KC_ADMIN_PASSWORD" >/dev/null 2>&1; then
-                  break
-                fi
-                echo "keycloak nog niet bereikbaar ($i/30)"; sleep 10
-              done
-              $K config credentials --server http://keycloak-server:8080 --realm master \
-                --user "$KC_ADMIN_USER" --password "$KC_ADMIN_PASSWORD" >/dev/null
-              sed -e "s|\${WANDERER_CLIENT_SECRET}|$WANDERER_CLIENT_SECRET|g" \
-                  -e "s|\${WORDSWORTH_CLIENT_SECRET}|$WORDSWORTH_CLIENT_SECRET|g" \
-                  -e "s|\${LANTRI_CLIENT_SECRET}|$LANTRI_CLIENT_SECRET|g" \
-                  /realm/realm-westerweel.json > /tmp/realm.json
-              # 1. Realm-instellingen (wachtwoordbeleid, brute-force, sessies,
-              #    beveiligingskoppen). De update-aanroep leest hetzelfde bestand;
-              #    Keycloak negeert daarbij de geneste clients/rollen/groepen.
-              $K update realms/westerweel -f /tmp/realm.json
-              # 2. Clients en rollen: die doet een partial import,
-              #    want de realm-update raakt ze niet. OVERWRITE = het bestand wint.
-              $K create partialImport -r westerweel -s ifResourceExists=OVERWRITE -o -f /tmp/realm.json
-              # 3. Tweefactor verplicht. De required action is een eigen
-              #    deelresource (/authentication/required-actions/<alias>) en komt
-              #    niet mee met de realm-update of de partial import; hij staat
-              #    wél in realm-westerweel.json zodat het bestand blijft zeggen
-              #    wat er hoort te gelden. defaultAction=true betekent: elke
-              #    NIEUWE gebruiker moet het instellen. Bestaande gebruikers
-              #    krijgen de actie eenmalig toegekend (zie docs); anders zou het
-              #    aanzetten stilletjes alleen voor toekomstige accounts gelden.
-              $K update authentication/required-actions/CONFIGURE_TOTP -r westerweel \
-                -s enabled=true -s defaultAction=true
-              echo "realm westerweel bijgewerkt uit git"
+          # The script is realm-extra/realm-sync.sh (ConfigMap keycloak-realm-sync),
+          # so it can be run against a local Keycloak too; see its header.
+          command: ["/bin/bash", "/sync/realm-sync.sh"]
           env:
             - name: KC_ADMIN_USER
               valueFrom:
@@ -91,8 +68,17 @@ spec:
             - name: LANTRI_CLIENT_SECRET
               valueFrom:
                 secretKeyRef: { name: lantri-oidc, key: client_secret }
+            # Google identity provider. optional: without the Secret the Job
+            # still runs and the script skips (or disables) the IdP.
+            - name: GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef: { name: keycloak-google, key: client_id, optional: true }
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: keycloak-google, key: client_secret, optional: true }
           volumeMounts:
             - { name: realm, mountPath: /realm, readOnly: true }
+            - { name: sync, mountPath: /sync, readOnly: true }
             - { name: tmp, mountPath: /tmp }
           securityContext:
             allowPrivilegeEscalation: false
@@ -104,5 +90,8 @@ spec:
         - name: realm
           configMap:
             name: keycloak-realm
+        - name: sync
+          configMap:
+            name: keycloak-realm-sync
         - name: tmp
           emptyDir: {}

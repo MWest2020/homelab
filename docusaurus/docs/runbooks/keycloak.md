@@ -52,8 +52,10 @@ changed tunnel origin can't skip the proxy. In-cluster callers of
    - realm `westerweel` only: its discovery document; the OIDC endpoints
      `auth`, `token`, `certs`, `userinfo`, `logout` (plus the logout
      confirmation, the login-status iframe and the third-party-cookie check);
-     the login pages (`login-actions/*`); and the account console
-     (`account/...`), which is the user's own self-service;
+     the login pages (`login-actions/*`); the account console
+     (`account/...`), which is the user's own self-service; and the Google
+     login: `broker/google/login`, `broker/google/endpoint` (Google's
+     callback) and `broker/after-first-broker-login`;
    - theme files for `login`, `account` and `common` under
      `/resources/<version>/` (not the admin theme), the message bundles of
      realm `westerweel` only, and `/js/`.
@@ -61,7 +63,7 @@ changed tunnel origin can't skip the proxy. In-cluster callers of
 Everything else gets 404: `/`, `/admin`, the admin REST API, every other
 realm including `master`, and inside `westerweel` the endpoints nobody uses
 publicly (client registration, introspection, device flow, CIBA, PAR,
-brokering, SAML). The request goes to Keycloak unchanged, so what the proxy
+any other identity provider or broker endpoint, SAML). The request goes to Keycloak unchanged, so what the proxy
 approved is what Keycloak routes. Requests nginx itself rejects as malformed
 (400) also come back as 404; oversized bodies, URIs or headers get nginx's own
 4xx.
@@ -98,15 +100,136 @@ with the encoded-path variants (`kc-tunnel-path-filter`,
 
 ## Realm in git
 
-`realm-westerweel.json` is applied twice: `--import-realm` creates the realm
-if it does not exist, and the PostSync `keycloak-realm-sync` Job overwrites
-clients on every sync (see the comments in both manifests). Users are
-deliberately not in the file. Client-secret placeholders must be `${VAR}`;
-`$(env:VAR)` stays literal.
+Everything that differs from a fresh Keycloak 26.4 realm is in git
+(checked against an export of the running realm on 2026-12-21: the only
+differences were Keycloak defaults). Anything not in these files is a
+Keycloak default.
+
+| What | Where |
+|---|---|
+| Realm settings, clients `wanderer`, `wordsworth`, `lantri`, realm roles `beheer`/`lezer`, TOTP as default required action | `realm-westerweel.json` |
+| First-broker-login flow `google-first-login` | `realm-extra/realm-sync.sh` (step 4) |
+| Identity provider `google` | `realm-extra/idp-google.json`, applied by `realm-sync.sh` (step 5) |
+| How it is applied | `realm-sync-job.yaml` (PostSync Job, runs `realm-sync.sh`) |
+
+How it is applied: `--import-realm` creates the realm if it does not exist;
+the PostSync `keycloak-realm-sync` Job then runs `realm-extra/realm-sync.sh`
+on every Argo CD sync: realm update, `partialImport` with
+`ifResourceExists=OVERWRITE` for clients and roles, the TOTP required action,
+the Google flow, and the Google IdP. Users are deliberately not in the files.
+Client-secret placeholders must be `${VAR}`; `$(env:VAR)` stays literal.
+
+**Nothing is ever deleted.** `partialImport` and the realm update add and
+overwrite; they never remove. A client, role or IdP you delete from git stays
+in Keycloak. Remove it by hand on the cluster (tailnet admin console, or):
+
+```bash
+kubectl -n keycloak exec -it deploy/keycloak -- bash -c '
+  K=/opt/keycloak/bin/kcadm.sh; C=/tmp/kc.cfg
+  $K config credentials --config $C --server http://localhost:8080 --realm master \
+    --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"
+  $K get clients -r westerweel --config $C -q clientId=<client> --fields id   # then:
+  # $K delete clients/<id> -r westerweel --config $C
+  rm -f $C'
+```
+
+**Roles are recreated on every sync.** `OVERWRITE` deletes and recreates
+`beheer` and `lezer`, so a role given to a user in the console is gone after
+the next sync, and so is any composite (that is why `defaultRoles` is no longer
+in the file: it only held until the first sync). Today no user has either role
+and no app checks them. Before an app relies on them, the role import needs
+`SKIP` instead of `OVERWRITE`.
+
+**Drift check** (secrets come back masked as `**********`):
+
+```bash
+kubectl -n keycloak exec -i deploy/keycloak -- bash -c '
+  K=/opt/keycloak/bin/kcadm.sh; C=/tmp/kc.cfg
+  $K config credentials --config $C --server http://localhost:8080 --realm master \
+    --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null
+  $K create realms/westerweel/partial-export --config $C -q exportClients=true -q exportGroupsAndRoles=true -o
+  rm -f $C' > realm-live.json
+```
+
+Compare the clients, realm keys, `authenticationFlows` and
+`identityProviders` with the files above.
+
+**Test the script outside the cluster.** `realm-sync.sh` takes `KC_URL`,
+`REALM_DIR`, `SYNC_DIR` and `TMPDIR`, so it runs against a local
+`kc.sh start-dev` (Keycloak 26 needs Java 21) with dummy secrets.
 
 Secrets are out of band, never in git: `keycloak-db` (in `cnpg-database` and
-`keycloak`), `keycloak-admin`, `keycloak-tunnel`, and one per client
-(`wanderer-oidc` in `wanderer`, mounted as a file).
+`keycloak`), `keycloak-admin`, `keycloak-tunnel`, one per client
+(`wanderer-oidc` in `wanderer`, mounted as a file; `wordsworth-oidc` and
+`lantri-oidc` also in `keycloak`), and `keycloak-google` (below).
+
+## Google login (SSO)
+
+Identity provider `google` in realm `westerweel`, since homelab PR "keycloak:
+realm fully in git, Google login for Lantri".
+
+- **Only existing users.** First login through Google runs the flow
+  `google-first-login`: *Detect existing broker user* and *Automatically set
+  existing user*, both required. A Google account whose e-mail matches an
+  existing user (`mark`, `markwesterweel@gmail.com`) is linked to it without a
+  password prompt. Any other Google account gets "User ... does not exist" and
+  no account is created. After the first link Keycloak finds the user by the
+  link (Google's subject), not by e-mail.
+- **Verified e-mail only.** The IdP's essential-claim filter requires
+  `email_verified=true` in Google's ID token; otherwise the login is refused.
+- **No TOTP for Google logins.** The flow has no OTP step, and nothing else
+  asks for one after a brokered login (the user has no pending required
+  action). Password logins still go through the browser flow: password, then
+  the TOTP code.
+- **mark@westerweel.work stays password + TOTP.** Its mail is at Soverin
+  (`MX mx.soverin.net`, `SPF include:soverin.net`), so there is no Google or
+  Microsoft account behind it to broker to. Passkeys (WebAuthn passwordless)
+  would be the way to drop the password there; the required actions
+  `webauthn-register-passwordless` are enabled but no flow uses them. A
+  proposal, not built.
+- **Lantri goes straight to Google**: its oauth2-proxy sends `kc_idp_hint=google`
+  (see the Lantri runbook). Other clients still show the Keycloak form, which
+  now has a "Google" button.
+
+**The Secret is the switch.** `keycloak-google` in namespace `keycloak`, keys
+`client_id` and `client_secret`, is mounted `optional` into the sync Job. No
+Secret: the Job skips the IdP (or disables it if it exists) and logs that;
+with the Secret: the IdP is created or updated with a PUT (not `partialImport`,
+whose `OVERWRITE` would delete the IdP and with it every linked account).
+
+The values live in OpenBao `kv/homelab/keycloak-google` (fields `client_id`,
+`client_secret`). There is no secrets operator; put them in the cluster from
+jumpy (nothing printed), then let Argo CD run the sync hook:
+
+```bash
+R=$(kubectl -n openbao get secret openbao-keys -o jsonpath='{.data.root_token}' | base64 -d)
+B="kubectl -n openbao exec -i openbao-0 -- env BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=$R bao"
+kubectl -n keycloak create secret generic keycloak-google \
+  --from-literal=client_id="$($B kv get -field=client_id kv/homelab/keycloak-google </dev/null)" \
+  --from-literal=client_secret="$($B kv get -field=client_secret kv/homelab/keycloak-google </dev/null)" \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n argocd patch applications.argoproj.io keycloak --type merge \
+  -p '{"operation":{"initiatedBy":{"username":"mark"},"sync":{"syncStrategy":{"hook":{}}}}}'
+```
+
+The Google Cloud side (project `westerweel-sso`, OAuth client of type *Web
+application*): authorized redirect URI
+`https://iam.westerweel.work/realms/westerweel/broker/google/endpoint`.
+A consent screen in *Testing* status makes Google refresh tokens expire after
+7 days; Keycloak does not keep Google's tokens (`storeToken=false`), so that
+only matters for who may log in: in *Testing* only the listed test users can.
+
+**Turn it off**: delete the Secret and sync (the IdP is disabled; links are
+kept), or disable `google` in the admin console. Lantri then shows the
+password form again (the hint is ignored for a disabled IdP).
+
+**Checks**:
+
+```bash
+kubectl -n keycloak logs job/keycloak-realm-sync | tail -3     # "Google-IdP aangemaakt/bijgewerkt"
+curl -s -o /dev/null -w '%{http_code}\n' https://iam.westerweel.work/realms/westerweel/broker/google/endpoint   # 502 once the IdP exists (Keycloak: callback without state); 404 before
+curl -s -o /dev/null -w '%{http_code}\n' https://iam.westerweel.work/realms/westerweel/broker/other/endpoint    # 404 (edge)
+```
 
 ## Gotchas
 

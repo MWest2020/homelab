@@ -7,6 +7,14 @@ configMapGenerator:
       - realm-westerweel.json
     options:
       disableNameSuffixHash: true
+  # Only for the realm-sync Job. Not in keycloak-realm: that one is mounted
+  # as Keycloak's import directory, where every *.json is read as a realm.
+  - name: keycloak-realm-sync
+    files:
+      - realm-extra/realm-sync.sh
+      - realm-extra/idp-google.json
+    options:
+      disableNameSuffixHash: true
   # The proxy's config gets a hash suffix, so a change rolls the pods.
   # (A per-generator `false` can't override a global `true`, hence no
   # global generatorOptions.)
