@@ -1,0 +1,26 @@
+# Lantri preview (MWest2020/theauditflow), sample data only. Applied once by hand; see
+# docusaurus/docs/runbooks/lantri.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: lantri
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+  finalizers:
+    - resources-finalizer.argocd.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/MWest2020/homelab.git
+    targetRevision: main
+    path: cluster-config/infra/lantri
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: lantri
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
