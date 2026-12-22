@@ -1,7 +1,9 @@
-# The API trusts the login proxy's user header, so only the proxy may reach it.
-# Egress: DNS, PostgreSQL (CNPG homelab-pg) and the Nextcloud demo source (namespace nextcloud,
-# Service port 8080 → pod 80; see cluster-config/infra/nextcloud). The worker reads the sources;
-# the API only lists them. Neither reaches the internet: no model is called in this cluster.
+# Only the login proxy may reach the API (a second wall: the API verifies the proxy's ID token itself).
+# Egress: DNS, PostgreSQL (CNPG homelab-pg), the Nextcloud demo source (namespace nextcloud,
+# Service port 8080 → pod 80; see cluster-config/infra/nextcloud), and for the API the realm's
+# signing keys through Keycloak's edge proxy (Service keycloak:8080 → pods component=edge, which
+# allow only realm paths; same route as wordsworth's JWKS fetch). The worker reads the sources; the
+# API only lists them. Neither reaches the internet: no model is called in this cluster.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -24,6 +26,13 @@ spec:
       ports:
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: keycloak }
+          podSelector:
+            matchLabels: { app: keycloak, component: edge }
+      ports:
+        - { port: 8080, protocol: TCP }
     - to:
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: nextcloud }

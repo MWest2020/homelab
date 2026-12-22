@@ -1,7 +1,9 @@
 # oauth2-proxy: the login door (Keycloak realm westerweel, client `lantri`), same construction as
-# wordsworth-auth. The tunnel points here, never at the API. Unlike wordsworth, the API reads the
-# user from X-Forwarded-Email (pass-user-headers): oauth2-proxy sets that header itself and drops
-# any value the client sent, and networkpolicy.yaml lets only this proxy reach the API.
+# wordsworth-auth. The tunnel points here, never at the API. Since theauditflow's roles and
+# workspaces (2026-12-22) the API no longer trusts a user header: the proxy passes the ID token as
+# `Authorization: Bearer` (pass-authorization-header) and the API verifies signature, issuer,
+# audience (`lantri`) and expiry against the realm's keys itself. networkpolicy.yaml still lets only
+# this proxy reach the API, as a second wall.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -42,13 +44,20 @@ spec:
             - --redirect-url=https://lantri.westerweel.work/oauth2/callback
             - --upstream=http://lantri-api:8000
             - --http-address=0.0.0.0:4180
-            - --pass-user-headers=true
+            # The ID token to the API (Authorization: Bearer); no user headers, the API ignores them.
+            - --pass-authorization-header=true
+            - --pass-user-headers=false
+            # PKCE on the code flow.
+            - --code-challenge-method=S256
             - --pass-basic-auth=false
             - --email-domain=*
             - --skip-provider-button=true
             - --cookie-secure=true
             - --cookie-samesite=lax
             - --cookie-expire=10h
+            # Keycloak's ID token lives five minutes and the API refuses an expired one: refresh
+            # well inside that (same reason as wordsworth-auth, 2026-10-24).
+            - --cookie-refresh=4m
             - --skip-auth-route=^/healthz$
           env:
             - name: OAUTH2_PROXY_CLIENT_SECRET
