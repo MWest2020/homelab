@@ -63,7 +63,12 @@ Keycloak password form); a Google account is accepted only if it is linked to, o
 same verified e-mail as, an existing realm user. See *Google login (SSO)* in the Keycloak
 runbook. oauth2-proxy overwrites `--login-url` with the discovered one, so `auth.yaml` turns
 discovery off and lists the endpoints itself. The proxy uses PKCE and refreshes its session every
-four minutes (Keycloak's ID token lives five, and the API refuses an expired one).
+four minutes (Keycloak's ID token lives five, and the API refuses an expired one). Keycloak
+requires PKCE for client `lantri` (`pkce.code.challenge.method: S256` in the realm file), so a code
+flow without a challenge is refused at Keycloak as well. If sign-in breaks with
+`Missing parameter: code_challenge_method`, the proxy lost `--code-challenge-method=S256`; rollback is
+reverting the realm attribute (the next realm sync removes the requirement only when the attribute is
+set to an empty string, so revert to `"pkce.code.challenge.method": ""`).
 
 Without a Google account: sign in at `https://iam.westerweel.work/realms/westerweel/account/`
 first (password + TOTP), then open Lantri; Keycloak's session cookie skips the Google redirect.

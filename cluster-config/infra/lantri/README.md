@@ -13,7 +13,7 @@ Runbook: `docusaurus/docs/runbooks/lantri.md`.
   `lantri-nextcloud`) and the Drive half of the synthetic set bundled in the image.
 
 - Public: https://lantri.westerweel.work, behind Keycloak (client `lantri`) via
-  `lantri-auth` (oauth2-proxy, PKCE), which passes the ID token to the API. The
+  `lantri-auth` (oauth2-proxy, PKCE; Keycloak requires PKCE S256 for the client), which passes the ID token to the API. The
   API verifies that token itself (AUTH_MODE=oidc), allows only the addresses in
   `ALLOWED_USERS` and enforces roles per workspace; `DEMO_WORKSPACE_OWNERS` are
   owners of the demo workspace (`api.yaml`).
