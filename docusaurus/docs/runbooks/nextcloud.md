@@ -97,7 +97,7 @@ Refresh the documents after theauditflow changes its set: copy the new files ove
 ```bash
 occ() { kubectl -n nextcloud exec -i deploy/nextcloud -c nextcloud -- runuser -u www-data -- php occ "$@"; }
 occ status
-occ share:list --owner admin   # (or the OCS API) shows the share to lantri-reader, permissions 1
+occ share:list --owner admin   # the share to lantri-reader, permissions 1
 ```
 
 ## Checks
@@ -120,6 +120,32 @@ curl -s -o /dev/null -w '%{http_code}\n' -u "lantri-reader:$APP" -X PUT --data x
 
 theauditflow's own check: `NEXTCLOUD_URL=http://localhost:18080 … uv run theauditflow preflight`
 (its config accepts http only for localhost).
+
+### Result on 22 Dec 2026
+
+As `lantri-reader` with its app password, on `Noordwal%20demo`: `PROPFIND` 207 (11 files),
+`GET` 200 (hashes equal to theauditflow's files), `PUT` new and overwrite 403, `DELETE` 403,
+`MKCOL` 403, `MOVE` and `COPY` 403, `PUT` in its own home 507 (quota 0), a wrong password 401.
+Another user's files: 404. `lantri-api` reaches `status.php` (200); a pod in namespace `default`
+is blocked. `theauditflow preflight --fetch-sample` (theauditflow `e478752`): ok, 11 seen,
+11 readable, sample read; exit 0.
+
+## Known behaviour
+
+- **The share's root reports `SGDN`, the files `SG`.** On a received share's mount point,
+  Nextcloud gives the recipient D (leave the share) and N (rename it in its own view). Neither
+  changes the owner's documents, but theauditflow's `check()` counts D and N as write and prints
+  "account could write; this client cannot". Making the root report `SG` needs either a wrapper
+  folder (share a parent, set the root one level deeper) or theauditflow ignoring D/N on a share
+  mount point.
+- **`PROPPATCH` of `oc:favorite` answers 200.** Favourites are per user and do not touch the
+  file.
+- **The in-cluster URL is http.** theauditflow accepts http for localhost only, so Lantri cannot
+  use `NEXTCLOUD_URL=http://nextcloud.nextcloud.svc.cluster.local:8080` until its config allows
+  that (or the Service gets TLS that its client trusts). The Secret `lantri/lantri-nextcloud` is
+  ready but not mounted in `lantri-api`.
+- **`occ setupchecks` hangs**: some checks try the internet, which the NetworkPolicy blocks. Use
+  `occ status` instead.
 
 ## Turn it off
 
