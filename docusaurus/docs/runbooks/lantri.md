@@ -41,6 +41,21 @@ in both namespaces (see the README in `cluster-config/infra/lantri/`), values in
 `kv/lantri/db`. Rotate: new password in `cnpg-database/lantri-db` (CNPG applies it), new
 `DATABASE_URL` in `lantri/lantri-db`, restart `lantri-api` and `lantri-worker`.
 
+Two roles since 22 Dec 2026: `lantri_migrate` owns the schema (and the database) and is used by
+the init container `migrate` only (Secret `lantri/lantri-migrate-db`, key `MIGRATION_DATABASE_URL`;
+`cnpg-database/lantri-migrate-db`; OpenBao `kv/lantri/migrate`). The app role `lantri` gets
+select, insert, update and delete, nothing more: it cannot disable or un-force row-level
+security, drop a policy or a trigger. Check:
+
+```bash
+P=$(kubectl -n cnpg-database get cluster homelab-pg -o jsonpath='{.status.currentPrimary}')
+kubectl -n cnpg-database exec "$P" -c postgres -- psql -d lantri -Atc \
+  "select distinct pg_get_userbyid(relowner) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public'"
+```
+
+Expected: `lantri_migrate` only. Rotate the migration password like `lantri-db`, then restart
+`lantri-api` (the init container runs at start).
+
 ## Login and roles
 
 The proxy sends `kc_idp_hint=google` to Keycloak, so the login goes straight to Google (no

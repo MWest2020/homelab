@@ -7,7 +7,8 @@ called**: `LLM_PROVIDER=fake` replays the hand-written answers for the model's p
 Runbook: `docusaurus/docs/runbooks/lantri.md`.
 
 - Pieces: `lantri-api` (with init container `migrate`), `lantri-worker` (one
-  replica, Recreate), database and role `lantri` on CNPG `homelab-pg`
+  replica, Recreate), database `lantri` on CNPG `homelab-pg`, owned by the migration role `lantri_migrate`; the app
+  role `lantri` has row access only
   (`../cnpg-database`). Sources: the in-cluster Nextcloud (`../nextcloud`, Secret
   `lantri-nextcloud`) and the Drive half of the synthetic set bundled in the image.
 
@@ -19,6 +20,9 @@ Runbook: `docusaurus/docs/runbooks/lantri.md`.
 - Out-of-band Secrets (never in git):
   - `lantri-db` (key `DATABASE_URL`), built from Secret `cnpg-database/lantri-db`
     (basic-auth, the CNPG managed role's password); values in OpenBao `kv/lantri/db`.
+  - `lantri-migrate-db` (key `MIGRATION_DATABASE_URL`, role `lantri_migrate`), built from
+    Secret `cnpg-database/lantri-migrate-db` (basic-auth); values in OpenBao
+    `kv/lantri/migrate`. Mounted in the `migrate` init container only.
   - `lantri-nextcloud` (keys `NEXTCLOUD_URL`, `NEXTCLOUD_USERNAME`,
     `NEXTCLOUD_APP_PASSWORD`, `NEXTCLOUD_ROOT`); OpenBao `kv/lantri/nextcloud`.
   - `lantri-tunnel` (key `TUNNEL_TOKEN`, no trailing newline): Cloudflare API
