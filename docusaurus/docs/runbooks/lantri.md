@@ -8,8 +8,13 @@ sidebar_position: 8
 Lantri (working name) is the read-only audit-preparation tool from
 [MWest2020/theauditflow](https://github.com/MWest2020/theauditflow). The preview at
 **https://lantri.westerweel.work** shows landscape, triage and audit preparation on
-**sample data only**: made-up documents of a fictional company and fixed example answers,
-with a banner that says so. It makes no model calls and reads no real documents.
+**synthetic data only**: made-up documents of a fictional company, with a banner that says so.
+Since theauditflow `e2b25fa` the scan pipeline runs here: **Start scan** on the dashboard
+queues a scan; `lantri-worker` reads the sources, extracts, checks every quote, applies the
+rules and stores the result in PostgreSQL; the dashboard then shows that scan. **No model is
+called in the cluster**: `LLM_PROVIDER=fake` replays the hand-written answers for the model's
+part. Model runs happen on the operator's machine (theauditflow `docs/reference/eval-*.md`).
+Decisions are kept in the database and survive restarts.
 
 ## Path
 
@@ -18,8 +23,19 @@ replicas) → `lantri-auth:4180` (oauth2-proxy, Keycloak realm `westerweel`, cli
 `lantri-api:8000`. The API trusts the proxy's `X-Forwarded-Email` header and also checks it
 against `ALLOWED_USERS`; the NetworkPolicy `lantri-api` lets only the proxy pods in.
 
-Document source: the in-cluster [Nextcloud](nextcloud.md) with the synthetic set only; the
-NetworkPolicy lets the API reach it and nothing else besides DNS.
+Document sources: the in-cluster [Nextcloud](nextcloud.md) with the Nextcloud half of the
+synthetic set (plain http over the pod network, `NEXTCLOUD_ALLOW_CLUSTER_HTTP=true`), and the
+Drive half bundled in the image as a folder source (`/app/eval/demo/documents/files/drive`)
+until a Google service account exists. NetworkPolicies: API and worker reach DNS and CNPG
+`homelab-pg`; the worker (and the API) reach Nextcloud; nothing reaches the internet.
+
+## Database
+
+Role and database `lantri` on CNPG `homelab-pg` (`cnpg-database/cluster.yaml`,
+`database-lantri.yaml`). The init container `migrate` creates the tables. Secrets: `lantri-db`
+in both namespaces (see the README in `cluster-config/infra/lantri/`), values in OpenBao
+`kv/lantri/db`. Rotate: new password in `cnpg-database/lantri-db` (CNPG applies it), new
+`DATABASE_URL` in `lantri/lantri-db`, restart `lantri-api` and `lantri-worker`.
 
 ## Login
 
@@ -59,6 +75,8 @@ namespace `keycloak`), `ghcr-pull`.
 ## Checks
 
 ```sh
+kubectl -n lantri logs deploy/lantri-worker | tail       # "worker: ... provider=fake sources=[...]"
+kubectl -n lantri exec deploy/lantri-worker -- python -m theauditflow.cli preflight   # both sources ok
 curl -sI https://lantri.westerweel.work/ | head -3        # 302 to iam.westerweel.work
 curl -s -o /dev/null -w '%{redirect_url}\n' https://lantri.westerweel.work/oauth2/start | grep -o 'kc_idp_hint=google' 
 curl -s https://lantri.westerweel.work/healthz             # {"status":"ok"}
@@ -67,5 +85,7 @@ kubectl -n lantri get pods
 
 ## Turn it off
 
-Scale `lantri-api` and `lantri-tunnel` to 0 in git, or delete the Application. The tunnel and
+Scale `lantri-api`, `lantri-worker` and `lantri-tunnel` to 0 in git, or delete the Application.
+Back to fixed sample answers without the pipeline: `DATA_MODE: "sample"` in `api.yaml` (the
+database keeps decisions either way). The tunnel and
 its CNAME stay at Cloudflare until removed by API.

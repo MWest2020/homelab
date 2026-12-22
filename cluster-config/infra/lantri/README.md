@@ -1,14 +1,24 @@
 # lantri
 
 Preview of Lantri (working name), the read-only audit-preparation tool from
-MWest2020/theauditflow. **Sample data only**: made-up documents of a fictional
-company and fixed example answers, no model calls. Runbook:
-`docusaurus/docs/runbooks/lantri.md`.
+MWest2020/theauditflow. **Synthetic data only**: made-up documents of a fictional
+company. The scan pipeline runs here (API, worker, PostgreSQL), but **no model is
+called**: `LLM_PROVIDER=fake` replays the hand-written answers for the model's part.
+Runbook: `docusaurus/docs/runbooks/lantri.md`.
+
+- Pieces: `lantri-api` (with init container `migrate`), `lantri-worker` (one
+  replica, Recreate), database and role `lantri` on CNPG `homelab-pg`
+  (`../cnpg-database`). Sources: the in-cluster Nextcloud (`../nextcloud`, Secret
+  `lantri-nextcloud`) and the Drive half of the synthetic set bundled in the image.
 
 - Public: https://lantri.westerweel.work, behind Keycloak (client `lantri`) via
   `lantri-auth` (oauth2-proxy). The app additionally allows only the addresses
   in `ALLOWED_USERS` (`api.yaml`).
 - Out-of-band Secrets (never in git):
+  - `lantri-db` (key `DATABASE_URL`), built from Secret `cnpg-database/lantri-db`
+    (basic-auth, the CNPG managed role's password); values in OpenBao `kv/lantri/db`.
+  - `lantri-nextcloud` (keys `NEXTCLOUD_URL`, `NEXTCLOUD_USERNAME`,
+    `NEXTCLOUD_APP_PASSWORD`, `NEXTCLOUD_ROOT`); OpenBao `kv/lantri/nextcloud`.
   - `lantri-tunnel` (key `TUNNEL_TOKEN`, no trailing newline): Cloudflare API
     `GET accounts/<id>/cfd_tunnel/<tunnel-id>/token`, tunnel `lantri`.
   - `lantri-oidc` (keys `client_secret`, `cookie_secret`), plus a copy of the

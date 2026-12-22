@@ -7,4 +7,5 @@ resources:
   - database-keycloak.yaml
   - database-seaweedfs.yaml
   - database-nextcloud.yaml
+  - database-lantri.yaml
   - scheduledbackup.yaml
