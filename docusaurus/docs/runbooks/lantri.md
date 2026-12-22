@@ -48,7 +48,8 @@ select, insert, update and delete, nothing more: it cannot disable or un-force r
 security, drop a policy or a trigger. Check:
 
 ```bash
-kubectl -n cnpg-database exec homelab-pg-1 -c postgres -- psql -d lantri -Atc \
+P=$(kubectl -n cnpg-database get cluster homelab-pg -o jsonpath='{.status.currentPrimary}')
+kubectl -n cnpg-database exec "$P" -c postgres -- psql -d lantri -Atc \
   "select distinct pg_get_userbyid(relowner) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public'"
 ```
 
