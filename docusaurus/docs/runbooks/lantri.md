@@ -9,7 +9,7 @@ Lantri (working name) is the read-only audit-preparation tool from
 [MWest2020/theauditflow](https://github.com/MWest2020/theauditflow). The preview at
 **https://lantri.westerweel.work** shows landscape, triage and audit preparation on
 **synthetic data only**: made-up documents of a fictional company, with a banner that says so.
-Since theauditflow `e2b25fa` the scan pipeline runs here: **Start scan** on the dashboard
+Since theauditflow `e2b25fa` (now `c7ccfff`) the scan pipeline runs here: **Start scan** on the dashboard
 queues a scan; `lantri-worker` reads the sources, extracts, checks every quote, applies the
 rules and stores the result in PostgreSQL; the dashboard then shows that scan. **No model is
 called in the cluster**: `LLM_PROVIDER=fake` replays the hand-written answers for the model's
