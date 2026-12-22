@@ -59,12 +59,15 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       initContainers:
         - name: migrate
-          image: ghcr.io/mwest2020/theauditflow:sha-ca7a643@sha256:452a05c7f00231d43a2bc792f60478fb2feb7abfd38016f071352482c1f98206
+          image: ghcr.io/mwest2020/theauditflow:sha-7919437@sha256:173ba3755444566661714849a048cf2b9fa649dc4d14dd709b49679e5edf1543
           args: ["migrate"]
           envFrom:
             - configMapRef: { name: lantri-config }
             - secretRef: { name: lantri-db }
             - secretRef: { name: lantri-nextcloud }
+            # MIGRATION_DATABASE_URL (role lantri_migrate): this container only. The API and the
+            # worker connect as `lantri`, which has row access and owns nothing.
+            - secretRef: { name: lantri-migrate-db }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -77,7 +80,7 @@ spec:
             limits:   { cpu: "500m", memory: "256Mi" }
       containers:
         - name: api
-          image: ghcr.io/mwest2020/theauditflow:sha-ca7a643@sha256:452a05c7f00231d43a2bc792f60478fb2feb7abfd38016f071352482c1f98206
+          image: ghcr.io/mwest2020/theauditflow:sha-7919437@sha256:173ba3755444566661714849a048cf2b9fa649dc4d14dd709b49679e5edf1543
           args: ["api"]
           envFrom:
             - configMapRef: { name: lantri-config }
@@ -144,7 +147,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: ghcr.io/mwest2020/theauditflow:sha-ca7a643@sha256:452a05c7f00231d43a2bc792f60478fb2feb7abfd38016f071352482c1f98206
+          image: ghcr.io/mwest2020/theauditflow:sha-7919437@sha256:173ba3755444566661714849a048cf2b9fa649dc4d14dd709b49679e5edf1543
           args: ["worker"]
           envFrom:
             - configMapRef: { name: lantri-config }
