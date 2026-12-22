@@ -39,7 +39,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: api
-          image: ghcr.io/mwest2020/theauditflow:sha-a0c389a@sha256:19df0bec833557c4c8ce68646470ab9b582e9685c35614c81455a598d4abc60e
+          image: ghcr.io/mwest2020/theauditflow:sha-f9b624c@sha256:74bbb34a1c7b765a6a965fef0c16d3511686209e0ea90c22faabc45b2a31ea08
           args: ["api"]
           envFrom:
             - configMapRef: { name: lantri-config }
