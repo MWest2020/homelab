@@ -11,7 +11,10 @@
 # groepen stuk met een NullPointerException in GroupsPartialImport (de
 # serverlog toont dat letterlijk), ook mét een `path`. Rollen doen hier
 # hetzelfde werk; wie groepen wil, maakt ze in de console en dan hoort daar
-# een eigen oplossing bij — geen stille half werkende import.
+# een eigen oplossing bij — geen stille half werkende import. Die oplossing
+# is realm-sync.sh stap 8: groepen aanmaken met kcadm (nooit verwijderen,
+# nooit leden zetten). Stap 7 zet het user profile (e-mail alleen door een
+# beheerder te wijzigen) uit realm-extra/user-profile.json.
 #
 # Het bestand bevat plaatshouders voor de clientgeheimen; die worden hier uit
 # de gemounte Secrets ingevuld vóór het posten, zodat er geen geheim in git

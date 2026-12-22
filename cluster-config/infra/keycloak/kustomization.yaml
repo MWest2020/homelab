@@ -13,6 +13,7 @@ configMapGenerator:
     files:
       - realm-extra/realm-sync.sh
       - realm-extra/idp-google.json
+      - realm-extra/user-profile.json
     options:
       disableNameSuffixHash: true
   # The proxy's config gets a hash suffix, so a change rolls the pods.

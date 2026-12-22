@@ -153,5 +153,32 @@ for c in $GF_CLIENTS; do
   echo "client $c: browser-flow $GF (standaard Google)"
 done
 
+# 7. User profile: het e-mailadres mag alleen een beheerder wijzigen.
+#    Wordsworth gebruikt het geverifieerde adres als caller-label en beslist
+#    daarmee wie het corpus leest (WORDSWORTH_CORPUS_READ_LABELS). Een
+#    gebruiker die zijn eigen adres in het accountportaal mag zetten, kan
+#    zich dan als een adres op die lijst voordoen zodra het als geverifieerd
+#    geldt (verifyEmail staat uit). Dicht: alleen `admin` mag het veld
+#    bewerken. Het profiel is een eigen deelresource (niet in de
+#    realm-update of de partial import), dus PUT met het bestand uit git.
+$K update users/profile -r $R -f "$SYNC_DIR/user-profile.json"
+echo "user profile: e-mail alleen door beheerder"
+
+# 8. Groepen (geen partial import: die loopt op groepen stuk, zie de
+#    Job-header). Alleen aanmaken, nooit verwijderen of leden zetten:
+#    lidmaatschap is gebruikersdata en staat niet in git. Wordsworth leest
+#    de groepen uit de `groups`-claim (mapper op client `wordsworth`, korte
+#    namen) en koppelt ze in zijn eigen console aan rollen; een groep
+#    opent daar nooit een onthulling (keycloak-groups-to-roles).
+GROUPS="wordsworth-beheer"
+$K get groups -r $R --fields name --format csv --noquotes > "$TMP/groups.txt"
+for g in $GROUPS; do
+  if ! grep -qx "$g" "$TMP/groups.txt"; then
+    $K create groups -r $R -s name=$g
+    echo "groep $g aangemaakt"
+  fi
+done
+rm -f "$TMP/groups.txt"
+
 rm -f "$TMP/realm.json" "$TMP/flows.txt"
 echo "realm $R bijgewerkt uit git"
