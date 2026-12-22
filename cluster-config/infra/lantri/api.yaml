@@ -7,9 +7,9 @@
 # API verifies the ID token the proxy passes and reads the user from it (AUTH_MODE=oidc); roles per
 # workspace (owner, consultant, auditor, viewer) live in the database.
 # Sources: the in-cluster Nextcloud (Secret lantri-nextcloud) and the Drive half of the synthetic
-# set, bundled in the image as a folder until a Google service account exists. Drive is prepared:
-# the optional Secret `lantri-drive` (key `service-account.json`) is mounted at /var/run/lantri-drive;
-# since the flip the Drive source reads it (runbook lantri.md, "Google Drive").
+# set in Google Drive (folder shared with service account lantri-drive as Viewer; Secret
+# `lantri-drive` mounted at /var/run/lantri-drive, folder id from the same Secret). Runbook lantri.md,
+# "Google Drive". The product site is served at /site/, behind the same login as the app.
 # New build: the image job in theauditflow prints `image: ghcr.io/...:sha-<c>@sha256:<d>`; put it
 # below in all three places (migrate, api, worker).
 apiVersion: v1
@@ -61,7 +61,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       initContainers:
         - name: migrate
-          image: ghcr.io/mwest2020/theauditflow:sha-7699e47@sha256:b623026cac4fc0b123a351ce71dda353e9a0abe98cba08741db28bb80070696f
+          image: ghcr.io/mwest2020/theauditflow:sha-5751a9b@sha256:c1463c9aafccfb40eb4f5bc1b1d9ea8d3f16932d9ca8e02f2732381330b50a64
           args: ["migrate"]
           envFrom:
             - configMapRef: { name: lantri-config }
@@ -86,7 +86,7 @@ spec:
             limits:   { cpu: "500m", memory: "256Mi" }
       containers:
         - name: api
-          image: ghcr.io/mwest2020/theauditflow:sha-7699e47@sha256:b623026cac4fc0b123a351ce71dda353e9a0abe98cba08741db28bb80070696f
+          image: ghcr.io/mwest2020/theauditflow:sha-5751a9b@sha256:c1463c9aafccfb40eb4f5bc1b1d9ea8d3f16932d9ca8e02f2732381330b50a64
           args: ["api"]
           envFrom:
             - configMapRef: { name: lantri-config }
@@ -157,7 +157,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: ghcr.io/mwest2020/theauditflow:sha-7699e47@sha256:b623026cac4fc0b123a351ce71dda353e9a0abe98cba08741db28bb80070696f
+          image: ghcr.io/mwest2020/theauditflow:sha-5751a9b@sha256:c1463c9aafccfb40eb4f5bc1b1d9ea8d3f16932d9ca8e02f2732381330b50a64
           args: ["worker"]
           envFrom:
             - configMapRef: { name: lantri-config }

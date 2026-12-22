@@ -29,9 +29,15 @@ still lets only the proxy pods in.
 
 Document sources: the in-cluster [Nextcloud](nextcloud.md) with the Nextcloud half of the
 synthetic set (plain http over the pod network, `NEXTCLOUD_ALLOW_CLUSTER_HTTP=true`), and the
-Drive half bundled in the image as a folder source (`/app/eval/demo/documents/files/drive`)
-until a Google service account exists. NetworkPolicies: API and worker reach DNS and CNPG
-`homelab-pg`; the worker (and the API) reach Nextcloud; nothing reaches the internet.
+Drive half in Google Drive, folder *Noordwal demo* shared read-only with the service account
+`lantri-drive` (since 23 December 2026, see *Google Drive* below). NetworkPolicies: API and worker
+reach DNS and CNPG `homelab-pg`; the worker (and the API) reach Nextcloud; only the worker reaches
+the internet, on 443 to public addresses, for Drive (`lantri-worker-drive`).
+
+The product site (theauditflow `site/`, Dutch and English) is served by the API at
+**https://lantri.westerweel.work/site/** and `/site/en/`, behind the same login as the app. It is
+not public: making it public waits for Mark's explicit yes, and no DNS or Cloudflare record points
+at it.
 
 ## Database
 
@@ -110,47 +116,41 @@ namespace `keycloak`), `lantri-drive` (optional, see below), `ghcr-pull`.
 
 ## Google Drive
 
-The demo's Drive half is bundled in the image as a folder until a Google service account exists.
-Everything else is ready: the pods mount the optional Secret `lantri-drive` at
-`/var/run/lantri-drive/`, and a prepared pull request flips the source. What is left:
+Live since 23 December 2026 (#154). The service account `lantri-drive@westerweel-sso.iam.gserviceaccount.com`
+(project `westerweel-sso`, Drive API on, no roles) has **Viewer** on the Drive folder *Noordwal
+demo* with the seven files of theauditflow `eval/demo/documents/files/drive/`. Its key and the
+folder id are in OpenBao `kv/lantri/drive` (`service_account_json`, `folder_id`) and synced by hand
+into Secret `lantri/lantri-drive` (keys `service-account.json`, `folder_id`). The ConfigMap sets
+`DRIVE_SERVICE_ACCOUNT_FILE` and `FOLDER_SOURCE_ENABLED=false`; migrate, api and worker take
+`DRIVE_FOLDER_ID` from the Secret, so without it the pods do not start.
 
-1. **Google Cloud (Mark, with the session)**, project `westerweel-sso`:
-   - Enable the *Google Drive API*.
-   - Create a service account `lantri-drive` (no roles), then a JSON key for it; save the file on
-     jumpy as `~/lantri-drive.json`.
-   - In Google Drive, create a folder `Lantri demo`, share it with the service account's address
-     (`lantri-drive@westerweel-sso.iam.gserviceaccount.com`) as **Viewer**, and upload the seven
-     files of theauditflow `eval/demo/documents/files/drive/` (names unchanged; do not convert to
-     Google formats). The folder id is the last part of the folder's URL.
-2. **OpenBao**, on jumpy (nothing printed; replace `FOLDER_ID`):
+Check (both halves, every expected file, nothing else):
+
+```bash
+kubectl -n lantri exec deploy/lantri-worker -- python -m theauditflow.cli preflight --expect
+# nextcloud ... ok; account cannot write · seen 11 · expected files (nextcloud): all 11 present, nothing else
+# drive ...     ok; account cannot write · seen 7  · expected files (drive): all 7 present, nothing else
+```
+
+First scan after the flip (23 December 2026, fake provider): Nextcloud 11 seen, 9 read, 1 unreadable
+(scan without text), 1 skipped (unsupported type); Drive 7 seen, 6 read, 1 skipped (identical copy
+of the Nextcloud back-up procedure). The same counts as `eval/demo/expected.yaml`.
+
+**Rotate the key**: make a new JSON key for the service account, then on jumpy (nothing printed):
 
 ```bash
 R=$(kubectl -n openbao get secret openbao-keys -o jsonpath='{.data.root_token}' | base64 -d)
 B="kubectl -n openbao exec -i openbao-0 -- env BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=$R bao"
-$B kv put kv/lantri/drive service_account_json=- folder_id=FOLDER_ID < ~/lantri-drive.json
-shred -u ~/lantri-drive.json
-```
-
-3. **Sync the Secret** into namespace `lantri`:
-
-```bash
+$B kv patch kv/lantri/drive service_account_json=- < ~/lantri-drive.json && shred -u ~/lantri-drive.json
 kubectl -n lantri create secret generic lantri-drive \
   --from-literal=service-account.json="$($B kv get -field=service_account_json kv/lantri/drive </dev/null)" \
   --from-literal=folder_id="$($B kv get -field=folder_id kv/lantri/drive </dev/null)" \
   --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n lantri rollout restart deploy/lantri-worker deploy/lantri-api
 ```
 
-4. **Flip the source**: merge the prepared pull request *lantri: read the Drive half from Google
-   Drive* (draft until the Secret exists). It sets `DRIVE_SERVICE_ACCOUNT_FILE`, takes
-   `DRIVE_FOLDER_ID` from the Secret, turns the bundled folder off, and lets the worker reach
-   public HTTPS (Drive and Google's token endpoint). The pods restart with it.
-5. **Check**: every expected file of both halves, nothing else, then a scan from the dashboard.
-
-```bash
-kubectl -n lantri exec deploy/lantri-worker -- python -m theauditflow.cli preflight --expect
-```
-
-Back to the bundled folder: revert that pull request. The Secret may stay.
+Then delete the old key in Google Cloud. **Back to the bundled folder**: revert #154 (the Secret may
+stay).
 
 ## Checks
 
