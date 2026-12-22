@@ -12,8 +12,10 @@ Runbook: `docusaurus/docs/runbooks/lantri.md`.
   `lantri-nextcloud`) and the Drive half of the synthetic set bundled in the image.
 
 - Public: https://lantri.westerweel.work, behind Keycloak (client `lantri`) via
-  `lantri-auth` (oauth2-proxy). The app additionally allows only the addresses
-  in `ALLOWED_USERS` (`api.yaml`).
+  `lantri-auth` (oauth2-proxy, PKCE), which passes the ID token to the API. The
+  API verifies that token itself (AUTH_MODE=oidc), allows only the addresses in
+  `ALLOWED_USERS` and enforces roles per workspace; `DEMO_WORKSPACE_OWNERS` are
+  owners of the demo workspace (`api.yaml`).
 - Out-of-band Secrets (never in git):
   - `lantri-db` (key `DATABASE_URL`), built from Secret `cnpg-database/lantri-db`
     (basic-auth, the CNPG managed role's password); values in OpenBao `kv/lantri/db`.
@@ -24,6 +26,10 @@ Runbook: `docusaurus/docs/runbooks/lantri.md`.
   - `lantri-oidc` (keys `client_secret`, `cookie_secret`), plus a copy of the
     same Secret in namespace `keycloak` (the realm sync reads `client_secret`).
     Regenerate both copies together; nothing else depends on them.
+  - `lantri-drive` (key `service-account.json`: the Google service-account key
+    for the Drive source), from OpenBao `kv/lantri/drive`; optional, mounted at
+    `/var/run/lantri-drive`. Runbook: `docusaurus/docs/runbooks/lantri.md`,
+    "Google Drive".
   - `ghcr-pull`, copied from namespace `agents` (the package is private); see
     `convergence/README.md` for the command.
 - The Argo CD Application was applied once by hand (no root app runs).

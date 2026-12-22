@@ -3,10 +3,13 @@
 # runs here for real (read the sources, extract, check quotes, rules, store in PostgreSQL), but no
 # AI model is called: LLM_PROVIDER=fake replays the hand-written answers for the model's part.
 # The claude_cli provider refuses to start in this image; model runs happen on the operator's
-# machine (see the theauditflow evaluation report). Reached only through lantri-auth (Keycloak);
-# the NetworkPolicy keeps every other pod out, because the API trusts the proxy's e-mail header.
+# machine (see the theauditflow evaluation report). Reached only through lantri-auth (Keycloak); the
+# API verifies the ID token the proxy passes and reads the user from it (AUTH_MODE=oidc); roles per
+# workspace (owner, consultant, auditor, viewer) live in the database.
 # Sources: the in-cluster Nextcloud (Secret lantri-nextcloud) and the Drive half of the synthetic
-# set, bundled in the image as a folder until a Google service account exists.
+# set, bundled in the image as a folder until a Google service account exists. Drive is prepared:
+# the optional Secret `lantri-drive` (key `service-account.json`) is mounted at /var/run/lantri-drive;
+# the flip to Drive is a ConfigMap change (runbook lantri.md, "Google Drive").
 # New build: the image job in theauditflow prints `image: ghcr.io/...:sha-<c>@sha256:<d>`; put it
 # below in all three places (migrate, api, worker).
 apiVersion: v1
@@ -17,8 +20,16 @@ metadata:
 data:
   DISPLAY_NAME: "Lantri"
   BASE_URL: "https://lantri.westerweel.work"
-  AUTH_MODE: "forwarded_user"
+  AUTH_MODE: "oidc"
+  # `iss` is the public name; the keys are fetched in-cluster through Keycloak's edge proxy
+  # (NetworkPolicy lantri-api), as wordsworth does.
+  OIDC_ISSUER: "https://iam.westerweel.work/realms/westerweel"
+  OIDC_CLIENT_ID: "lantri"
+  OIDC_JWKS_URL: "http://keycloak.keycloak.svc.cluster.local:8080/realms/westerweel/protocol/openid-connect/certs"
+  # The dev user list (checked against the verified token), and the owners of the demo workspace.
+  # Owners add consultants, auditors and viewers in the app; those must be in ALLOWED_USERS too.
   ALLOWED_USERS: "mark@westerweel.work,markwesterweel@gmail.com"
+  DEMO_WORKSPACE_OWNERS: "mark@westerweel.work,markwesterweel@gmail.com"
   DATA_MODE: "scan"
   DATA_CLASS: "synthetic"
   LLM_PROVIDER: "fake"
@@ -48,7 +59,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       initContainers:
         - name: migrate
-          image: ghcr.io/mwest2020/theauditflow:sha-c7ccfff@sha256:6223b07175972755e459d667da5d238bc61e2700240e19c5dc133abb9da0a069
+          image: ghcr.io/mwest2020/theauditflow:sha-ca7a643@sha256:452a05c7f00231d43a2bc792f60478fb2feb7abfd38016f071352482c1f98206
           args: ["migrate"]
           envFrom:
             - configMapRef: { name: lantri-config }
@@ -60,12 +71,13 @@ spec:
             capabilities: { drop: ["ALL"] }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            - { name: drive, mountPath: /var/run/lantri-drive, readOnly: true }
           resources:
             requests: { cpu: "20m", memory: "96Mi" }
             limits:   { cpu: "500m", memory: "256Mi" }
       containers:
         - name: api
-          image: ghcr.io/mwest2020/theauditflow:sha-c7ccfff@sha256:6223b07175972755e459d667da5d238bc61e2700240e19c5dc133abb9da0a069
+          image: ghcr.io/mwest2020/theauditflow:sha-ca7a643@sha256:452a05c7f00231d43a2bc792f60478fb2feb7abfd38016f071352482c1f98206
           args: ["api"]
           envFrom:
             - configMapRef: { name: lantri-config }
@@ -79,6 +91,7 @@ spec:
             capabilities: { drop: ["ALL"] }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            - { name: drive, mountPath: /var/run/lantri-drive, readOnly: true }
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 15
@@ -92,6 +105,9 @@ spec:
       volumes:
         - name: tmp
           emptyDir: { sizeLimit: 64Mi }
+        # Google service-account key for the Drive source; optional, so the pods run before it exists.
+        - name: drive
+          secret: { secretName: lantri-drive, optional: true, defaultMode: 0444 }
 ---
 apiVersion: v1
 kind: Service
@@ -128,7 +144,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: ghcr.io/mwest2020/theauditflow:sha-c7ccfff@sha256:6223b07175972755e459d667da5d238bc61e2700240e19c5dc133abb9da0a069
+          image: ghcr.io/mwest2020/theauditflow:sha-ca7a643@sha256:452a05c7f00231d43a2bc792f60478fb2feb7abfd38016f071352482c1f98206
           args: ["worker"]
           envFrom:
             - configMapRef: { name: lantri-config }
@@ -140,9 +156,13 @@ spec:
             capabilities: { drop: ["ALL"] }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            - { name: drive, mountPath: /var/run/lantri-drive, readOnly: true }
           resources:
             requests: { cpu: "20m", memory: "192Mi" }
             limits:   { cpu: "1", memory: "768Mi" }
       volumes:
         - name: tmp
           emptyDir: { sizeLimit: 256Mi }
+        # Google service-account key for the Drive source; optional, so the pods run before it exists.
+        - name: drive
+          secret: { secretName: lantri-drive, optional: true, defaultMode: 0444 }
