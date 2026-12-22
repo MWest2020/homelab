@@ -72,6 +72,9 @@ spec:
             - name: LANTRI_CLIENT_SECRET
               valueFrom:
                 secretKeyRef: { name: lantri-oidc, key: client_secret }
+            - name: NEXTCLOUD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: nextcloud-oidc, key: client_secret }
             # Google identity provider. optional: without the Secret the Job
             # still runs and the script skips (or disables) the IdP.
             - name: GOOGLE_CLIENT_ID

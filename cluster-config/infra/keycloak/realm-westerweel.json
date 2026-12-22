@@ -85,6 +85,27 @@
       "attributes": {
         "post.logout.redirect.uris": "https://lantri.westerweel.work/*"
       }
+    },
+    {
+      "clientId": "nextcloud",
+      "name": "Nextcloud (Lantri demo source)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "secret": "${NEXTCLOUD_CLIENT_SECRET}",
+      "redirectUris": [
+        "https://nextcloud.westerweel.work/oauth2/callback"
+      ],
+      "webOrigins": [
+        "https://nextcloud.westerweel.work"
+      ],
+      "fullScopeAllowed": true,
+      "attributes": {
+        "post.logout.redirect.uris": "https://nextcloud.westerweel.work/*"
+      }
     }
   ],
   "duplicateEmailsAllowed": false,

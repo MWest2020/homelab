@@ -1,0 +1,11 @@
+# Database for Nextcloud (cluster-config/infra/nextcloud) on homelab-pg. The role `nextcloud` is
+# in cluster.yaml (managed.roles); this CR creates the database and makes that role its owner.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: nextcloud
+spec:
+  name: nextcloud
+  owner: nextcloud
+  cluster:
+    name: homelab-pg

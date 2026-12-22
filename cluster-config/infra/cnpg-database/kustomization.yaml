@@ -6,4 +6,5 @@ resources:
   - cluster.yaml
   - database-keycloak.yaml
   - database-seaweedfs.yaml
+  - database-nextcloud.yaml
   - scheduledbackup.yaml

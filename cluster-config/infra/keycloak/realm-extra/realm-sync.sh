@@ -35,6 +35,7 @@ $K config credentials --server "$KC_URL" --realm master \
 sed -e "s|\${WANDERER_CLIENT_SECRET}|$WANDERER_CLIENT_SECRET|g" \
     -e "s|\${WORDSWORTH_CLIENT_SECRET}|$WORDSWORTH_CLIENT_SECRET|g" \
     -e "s|\${LANTRI_CLIENT_SECRET}|$LANTRI_CLIENT_SECRET|g" \
+    -e "s|\${NEXTCLOUD_CLIENT_SECRET}|$NEXTCLOUD_CLIENT_SECRET|g" \
     "$REALM_DIR/realm-westerweel.json" > "$TMP/realm.json"
 
 # 1. Realm-instellingen (wachtwoordbeleid, brute-force, sessies,

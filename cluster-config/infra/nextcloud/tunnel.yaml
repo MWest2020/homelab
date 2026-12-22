@@ -1,0 +1,73 @@
+# Cloudflare Tunnel `nextcloud`: https://nextcloud.westerweel.work → this cloudflared pod →
+# Service nextcloud-auth:4180 (the login proxy), never Nextcloud itself. Copied from
+# lantri/tunnel.yaml, including the UDP avoidance (DNS over TCP, http2 instead of QUIC) and two
+# connectors on one tunnel; the reasons are written out in netnl/tunnel.yaml and
+# lantri/tunnel.yaml. Remotely managed: the ingress rule and the proxied CNAME were created by API
+# on 2026-12-22. The token is the out-of-band Secret `nextcloud-tunnel` (README.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nextcloud-tunnel
+  labels: { app: nextcloud, component: tunnel }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: nextcloud, component: tunnel }
+  template:
+    metadata:
+      labels: { app: nextcloud, component: tunnel }
+    spec:
+      automountServiceAccountToken: false
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: { app: nextcloud, component: tunnel }
+      dnsPolicy: ClusterFirst
+      dnsConfig:
+        nameservers:
+          - 1.1.1.1
+          - 1.0.0.1
+        options:
+          - { name: ndots, value: "2" }
+          - { name: use-vc }
+          - { name: attempts, value: "3" }
+          - { name: timeout, value: "2" }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:2026.8.2
+          imagePullPolicy: IfNotPresent
+          args:
+            - tunnel
+            - --no-autoupdate
+            - --protocol
+            - http2
+            - --metrics
+            - 0.0.0.0:2000
+            - run
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef: { name: nextcloud-tunnel, key: TUNNEL_TOKEN }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          livenessProbe:
+            httpGet: { path: /ready, port: 2000 }
+            periodSeconds: 30
+            failureThreshold: 5
+          readinessProbe:
+            httpGet: { path: /ready, port: 2000 }
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "10m",  memory: "32Mi" }
+            limits:   { cpu: "250m", memory: "128Mi" }

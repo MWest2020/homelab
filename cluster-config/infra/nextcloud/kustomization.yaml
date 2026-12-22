@@ -1,0 +1,10 @@
+# The chart itself comes from the Helm source in apps/infrastructure/nextcloud.yaml
+# (values: helm-values.yaml). This kustomization adds the login door, the tunnel and the
+# NetworkPolicies around it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nextcloud
+resources:
+  - auth.yaml
+  - tunnel.yaml
+  - networkpolicy.yaml

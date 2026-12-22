@@ -18,6 +18,9 @@ replicas) → `lantri-auth:4180` (oauth2-proxy, Keycloak realm `westerweel`, cli
 `lantri-api:8000`. The API trusts the proxy's `X-Forwarded-Email` header and also checks it
 against `ALLOWED_USERS`; the NetworkPolicy `lantri-api` lets only the proxy pods in.
 
+Document source: the in-cluster [Nextcloud](nextcloud.md) with the synthetic set only; the
+NetworkPolicy lets the API reach it and nothing else besides DNS.
+
 ## Login
 
 The proxy sends `kc_idp_hint=google` to Keycloak, so the login goes straight to Google (no
