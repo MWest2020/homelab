@@ -81,7 +81,7 @@ spec:
       # Lantri's migration role: owns the schema of database `lantri`; the init container
       # `migrate` uses it (MIGRATION_DATABASE_URL), so the app role `lantri` keeps row access
       # only and cannot switch row-level security off. Member of `lantri` so the first run can
-      # take over the tables `lantri` owned before (REASSIGN OWNED). Password in the
+      # take over the tables and functions `lantri` owned before. Password in the
       # out-of-band Secret `lantri-migrate-db` (basic-auth); values in OpenBao kv/lantri/migrate.
       - name: lantri_migrate
         ensure: present
