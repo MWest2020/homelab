@@ -202,8 +202,27 @@ realm fully in git, Google login for Lantri".
   they logged in. `email_verified` comes from the user record (`true` for
   `mark`), and `syncMode: IMPORT` means Google never overwrites it or the
   e-mail after the first link. Only `acr` can differ. Wordsworth checks
-  `email` and `email_verified`; neither client has a `groups` mapper, so no
-  token carries `groups` either way.
+  `email` and `email_verified` (the verified address is its caller label and
+  decides corpus read), and reads `groups` for its group-to-role mapping.
+
+**Groups and the e-mail address (since 2026-12-22).**
+
+- Client `wordsworth` has a Group Membership mapper (`groups`, short names,
+  "full group path" off) in ID token, access token and userinfo. Other clients
+  have none.
+- Groups are created by realm-sync step 8 (`GROUPS=` in `realm-sync.sh`), never
+  deleted, never given members: membership is user data and is set by hand
+  (`kcadm.sh update users/<id>/groups/<group-id> -r westerweel -n`).
+  `wordsworth-beheer` exists; `mark` is a member. In Wordsworth a group opens
+  nothing until it is mapped to a role on `/console/roles`, and a group never
+  opens a reveal.
+- Only an admin can change a user's e-mail (realm-sync step 7,
+  `realm-extra/user-profile.json`). Wordsworth trusts the verified address as
+  the caller; with `verifyEmail` off, a user who could set his own address
+  could set one that is on Wordsworth's read list.
+- Check a token without a password: admin console, client `wordsworth`, Client
+  scopes, Evaluate, user `mark`, "Generated ID token"; or
+  `kcadm.sh get clients/<id>/evaluate-scopes/generate-example-id-token -r westerweel -q userId=<id> -q scope=openid`.
 
 **Without a Google account** (or with one that isn't linked): a realm user
 with a password and TOTP gets in like this.
