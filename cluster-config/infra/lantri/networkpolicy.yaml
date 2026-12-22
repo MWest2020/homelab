@@ -3,7 +3,8 @@
 # Service port 8080 → pod 80; see cluster-config/infra/nextcloud), and for the API the realm's
 # signing keys through Keycloak's edge proxy (Service keycloak:8080 → pods component=edge, which
 # allow only realm paths; same route as wordsworth's JWKS fetch). The worker reads the sources; the
-# API only lists them. Neither reaches the internet: no model is called in this cluster.
+# API only lists them. Only the worker reaches the internet, for Drive (policy lantri-worker-drive
+# below); no model is called in this cluster.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -83,3 +84,23 @@ spec:
             matchLabels: { cnpg.io/cluster: homelab-pg }
       ports:
         - { port: 5432, protocol: TCP }
+---
+# The Drive source (runbook lantri.md, "Google Drive"): the worker reads Google Drive and fetches its
+# access token from Google over HTTPS. NetworkPolicy has no host names, so: public addresses on 443,
+# never the private ranges. The connector itself allows only Drive's and Google's token hosts and
+# only GET (theauditflow connectors, allow-list tested).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lantri-worker-drive
+spec:
+  podSelector:
+    matchLabels: { app: lantri, component: worker }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+      ports:
+        - { port: 443, protocol: TCP }
