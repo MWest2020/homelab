@@ -170,9 +170,9 @@ echo "user profile: e-mail alleen door beheerder"
 #    de groepen uit de `groups`-claim (mapper op client `wordsworth`, korte
 #    namen) en koppelt ze in zijn eigen console aan rollen; een groep
 #    opent daar nooit een onthulling (keycloak-groups-to-roles).
-GROUPS="wordsworth-beheer"
+KC_GROUPS="wordsworth-beheer"  # niet GROUPS: dat is een bash-ingebouwde variabele (gid-lijst)
 $K get groups -r $R --fields name --format csv --noquotes > "$TMP/groups.txt"
-for g in $GROUPS; do
+for g in $KC_GROUPS; do
   if ! grep -qx "$g" "$TMP/groups.txt"; then
     $K create groups -r $R -s name=$g
     echo "groep $g aangemaakt"

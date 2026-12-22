@@ -210,7 +210,7 @@ realm fully in git, Google login for Lantri".
 - Client `wordsworth` has a Group Membership mapper (`groups`, short names,
   "full group path" off) in ID token, access token and userinfo. Other clients
   have none.
-- Groups are created by realm-sync step 8 (`GROUPS=` in `realm-sync.sh`), never
+- Groups are created by realm-sync step 8 (`KC_GROUPS=` in `realm-sync.sh`), never
   deleted, never given members: membership is user data and is set by hand
   (`kcadm.sh update users/<id>/groups/<group-id> -r westerweel -n`).
   `wordsworth-beheer` exists; `mark` is a member. In Wordsworth a group opens
