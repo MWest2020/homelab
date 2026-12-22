@@ -1,8 +1,14 @@
 # Lantri (working name; repository MWest2020/theauditflow): read-only audit preparation.
-# Dev preview on SAMPLE DATA ONLY: made-up documents of a fictional company and fixed example
-# answers. No real documents, no model calls. Reached only through lantri-auth (Keycloak login);
+# Dev preview on SYNTHETIC DATA ONLY: made-up documents of a fictional company. The scan pipeline
+# runs here for real (read the sources, extract, check quotes, rules, store in PostgreSQL), but no
+# AI model is called: LLM_PROVIDER=fake replays the hand-written answers for the model's part.
+# The claude_cli provider refuses to start in this image; model runs happen on the operator's
+# machine (see the theauditflow evaluation report). Reached only through lantri-auth (Keycloak);
 # the NetworkPolicy keeps every other pod out, because the API trusts the proxy's e-mail header.
-# New build: the image job in theauditflow prints `image: ghcr.io/...:sha-<c>@sha256:<d>`; put it below.
+# Sources: the in-cluster Nextcloud (Secret lantri-nextcloud) and the Drive half of the synthetic
+# set, bundled in the image as a folder until a Google service account exists.
+# New build: the image job in theauditflow prints `image: ghcr.io/...:sha-<c>@sha256:<d>`; put it
+# below in all three places (migrate, api, worker).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -13,9 +19,12 @@ data:
   BASE_URL: "https://lantri.westerweel.work"
   AUTH_MODE: "forwarded_user"
   ALLOWED_USERS: "mark@westerweel.work,markwesterweel@gmail.com"
-  DATA_MODE: "sample"
+  DATA_MODE: "scan"
   DATA_CLASS: "synthetic"
   LLM_PROVIDER: "fake"
+  NEXTCLOUD_ALLOW_CLUSTER_HTTP: "true"
+  FOLDER_SOURCE_ENABLED: "true"
+  FOLDER_SOURCE_PATH: "/app/eval/demo/documents/files/drive"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -37,12 +46,31 @@ spec:
         runAsUser: 10001
         runAsGroup: 10001
         seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: migrate
+          image: ghcr.io/mwest2020/theauditflow:sha-e2b25fa@sha256:5e48b2c4f146546026ef7b0776b42ec57598381756918f0b4f0da22763a69f22
+          args: ["migrate"]
+          envFrom:
+            - configMapRef: { name: lantri-config }
+            - secretRef: { name: lantri-db }
+            - secretRef: { name: lantri-nextcloud }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          resources:
+            requests: { cpu: "20m", memory: "96Mi" }
+            limits:   { cpu: "500m", memory: "256Mi" }
       containers:
         - name: api
-          image: ghcr.io/mwest2020/theauditflow:sha-e478752@sha256:a0d7074f4435842033f2069eb149e66389c7792dc0e4fb0ddf30516bcb8f6e33
+          image: ghcr.io/mwest2020/theauditflow:sha-e2b25fa@sha256:5e48b2c4f146546026ef7b0776b42ec57598381756918f0b4f0da22763a69f22
           args: ["api"]
           envFrom:
             - configMapRef: { name: lantri-config }
+            - secretRef: { name: lantri-db }
+            - secretRef: { name: lantri-nextcloud }
           ports:
             - { name: http, containerPort: 8000 }
           securityContext:
@@ -74,3 +102,47 @@ spec:
   selector: { app: lantri, component: api }
   ports:
     - { name: http, port: 8000, targetPort: http }
+---
+# The scan worker: claims scan jobs from PostgreSQL, reads Nextcloud and the bundled folder, runs the
+# pipeline with the fake provider. One replica; Recreate, so two workers never overlap.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lantri-worker
+  labels: { app: lantri, component: worker }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: lantri, component: worker }
+  template:
+    metadata:
+      labels: { app: lantri, component: worker }
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets: [{ name: ghcr-pull }]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: ghcr.io/mwest2020/theauditflow:sha-e2b25fa@sha256:5e48b2c4f146546026ef7b0776b42ec57598381756918f0b4f0da22763a69f22
+          args: ["worker"]
+          envFrom:
+            - configMapRef: { name: lantri-config }
+            - secretRef: { name: lantri-db }
+            - secretRef: { name: lantri-nextcloud }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          resources:
+            requests: { cpu: "20m", memory: "192Mi" }
+            limits:   { cpu: "1", memory: "768Mi" }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }

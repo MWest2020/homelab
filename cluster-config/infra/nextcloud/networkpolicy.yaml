@@ -1,5 +1,5 @@
 # Who may talk to Nextcloud, and where Nextcloud may talk to.
-#   In:  the login proxy (Mark, via the tunnel) and Lantri's API (namespace lantri), port 80.
+#   In:  the login proxy (Mark, via the tunnel) and Lantri's API and scan worker (namespace lantri), port 80.
 #   Out: DNS and the CNPG cluster (Postgres). No internet: no app store, no update checks
 #        (helm-values.yaml says so to Nextcloud too).
 apiVersion: networking.k8s.io/v1
@@ -20,6 +20,10 @@ spec:
             matchLabels: { kubernetes.io/metadata.name: lantri }
           podSelector:
             matchLabels: { app: lantri, component: api }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: lantri }
+          podSelector:
+            matchLabels: { app: lantri, component: worker }
       ports:
         - { port: 80, protocol: TCP }
   egress:
