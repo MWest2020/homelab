@@ -41,6 +41,21 @@ in both namespaces (see the README in `cluster-config/infra/lantri/`), values in
 `kv/lantri/db`. Rotate: new password in `cnpg-database/lantri-db` (CNPG applies it), new
 `DATABASE_URL` in `lantri/lantri-db`, restart `lantri-api` and `lantri-worker`.
 
+Two roles since 22 Dec 2026: `lantri_migrate` owns the schema (and the database) and is used by
+the init container `migrate` only (Secret `lantri/lantri-migrate-db`, key `MIGRATION_DATABASE_URL`;
+`cnpg-database/lantri-migrate-db`; OpenBao `kv/lantri/migrate`). The app role `lantri` gets
+select, insert, update and delete, nothing more: it cannot disable or un-force row-level
+security, drop a policy or a trigger. Check:
+
+```bash
+P=$(kubectl -n cnpg-database get cluster homelab-pg -o jsonpath='{.status.currentPrimary}')
+kubectl -n cnpg-database exec "$P" -c postgres -- psql -d lantri -Atc \
+  "select distinct pg_get_userbyid(relowner) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public'"
+```
+
+Expected: `lantri_migrate` only. Rotate the migration password like `lantri-db`, then restart
+`lantri-api` (the init container runs at start).
+
 ## Login and roles
 
 The proxy sends `kc_idp_hint=google` to Keycloak, so the login goes straight to Google (no
@@ -48,7 +63,12 @@ Keycloak password form); a Google account is accepted only if it is linked to, o
 same verified e-mail as, an existing realm user. See *Google login (SSO)* in the Keycloak
 runbook. oauth2-proxy overwrites `--login-url` with the discovered one, so `auth.yaml` turns
 discovery off and lists the endpoints itself. The proxy uses PKCE and refreshes its session every
-four minutes (Keycloak's ID token lives five, and the API refuses an expired one).
+four minutes (Keycloak's ID token lives five, and the API refuses an expired one). Keycloak
+requires PKCE for client `lantri` (`pkce.code.challenge.method: S256` in the realm file), so a code
+flow without a challenge is refused at Keycloak as well. If sign-in breaks with
+`Missing parameter: code_challenge_method`, the proxy lost `--code-challenge-method=S256`; rollback is
+reverting the realm attribute (the next realm sync removes the requirement only when the attribute is
+set to an empty string, so revert to `"pkce.code.challenge.method": ""`).
 
 Without a Google account: sign in at `https://iam.westerweel.work/realms/westerweel/account/`
 first (password + TOTP), then open Lantri; Keycloak's session cookie skips the Google redirect.

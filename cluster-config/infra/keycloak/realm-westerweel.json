@@ -83,7 +83,8 @@
       ],
       "fullScopeAllowed": true,
       "attributes": {
-        "post.logout.redirect.uris": "https://lantri.westerweel.work/*"
+        "post.logout.redirect.uris": "https://lantri.westerweel.work/*",
+        "pkce.code.challenge.method": "S256"
       }
     },
     {

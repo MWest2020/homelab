@@ -1,12 +1,13 @@
-# Database for Lantri (cluster-config/infra/lantri) on homelab-pg. The role `lantri` is in
-# cluster.yaml (managed.roles); this CR creates the database and makes that role its owner.
-# Lantri's own migrations (the `migrate` init container) create its tables.
+# Database for Lantri (cluster-config/infra/lantri) on homelab-pg. The roles `lantri` (the app)
+# and `lantri_migrate` (the schema) are in cluster.yaml (managed.roles); this CR creates the
+# database and makes the migration role its owner. Lantri's migrations (the `migrate` init
+# container, as lantri_migrate) create the tables and grant `lantri` row access only.
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
   name: lantri
 spec:
   name: lantri
-  owner: lantri
+  owner: lantri_migrate
   cluster:
     name: homelab-pg
