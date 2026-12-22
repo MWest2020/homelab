@@ -9,7 +9,7 @@
 # Sources: the in-cluster Nextcloud (Secret lantri-nextcloud) and the Drive half of the synthetic
 # set, bundled in the image as a folder until a Google service account exists. Drive is prepared:
 # the optional Secret `lantri-drive` (key `service-account.json`) is mounted at /var/run/lantri-drive;
-# the flip to Drive is a ConfigMap change (runbook lantri.md, "Google Drive").
+# since the flip the Drive source reads it (runbook lantri.md, "Google Drive").
 # New build: the image job in theauditflow prints `image: ghcr.io/...:sha-<c>@sha256:<d>`; put it
 # below in all three places (migrate, api, worker).
 apiVersion: v1
@@ -34,8 +34,10 @@ data:
   DATA_CLASS: "synthetic"
   LLM_PROVIDER: "fake"
   NEXTCLOUD_ALLOW_CLUSTER_HTTP: "true"
-  FOLDER_SOURCE_ENABLED: "true"
-  FOLDER_SOURCE_PATH: "/app/eval/demo/documents/files/drive"
+  # The Drive half from Google Drive (folder shared with the service account as Viewer); the folder
+  # id comes from Secret lantri-drive (env below). The bundled copy is off.
+  DRIVE_SERVICE_ACCOUNT_FILE: "/var/run/lantri-drive/service-account.json"
+  FOLDER_SOURCE_ENABLED: "false"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -65,6 +67,10 @@ spec:
             - configMapRef: { name: lantri-config }
             - secretRef: { name: lantri-db }
             - secretRef: { name: lantri-nextcloud }
+          env:
+            - name: DRIVE_FOLDER_ID
+              valueFrom:
+                secretKeyRef: { name: lantri-drive, key: folder_id }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -83,6 +89,10 @@ spec:
             - configMapRef: { name: lantri-config }
             - secretRef: { name: lantri-db }
             - secretRef: { name: lantri-nextcloud }
+          env:
+            - name: DRIVE_FOLDER_ID
+              valueFrom:
+                secretKeyRef: { name: lantri-drive, key: folder_id }
           ports:
             - { name: http, containerPort: 8000 }
           securityContext:
@@ -150,6 +160,10 @@ spec:
             - configMapRef: { name: lantri-config }
             - secretRef: { name: lantri-db }
             - secretRef: { name: lantri-nextcloud }
+          env:
+            - name: DRIVE_FOLDER_ID
+              valueFrom:
+                secretKeyRef: { name: lantri-drive, key: folder_id }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
