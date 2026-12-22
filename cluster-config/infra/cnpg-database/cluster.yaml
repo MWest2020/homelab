@@ -62,8 +62,16 @@ spec:
         login: true
         passwordSecret:
           name: seaweedfs-db
+      # Nextcloud demo source for Lantri (cluster-config/infra/nextcloud). Password in the
+      # out-of-band Secret `nextcloud-db` (basic-auth: username, password), with a copy in the
+      # nextcloud namespace; values in OpenBao kv/homelab/nextcloud-db.
+      - name: nextcloud
+        ensure: present
+        login: true
+        passwordSecret:
+          name: nextcloud-db
 
-  # Backup of the whole cluster (app, keycloak, seaweedfs databases): WAL
+  # Backup of the whole cluster (app, keycloak, seaweedfs, nextcloud databases): WAL
   # archiving plus a daily base backup (scheduledbackup.yaml) with barman-cloud
   # to the SeaweedFS bucket homelab-pg-backups (replication 001). Credentials in
   # the out-of-band Secret homelab-pg-backup-s3 (ACCESS_KEY_ID,

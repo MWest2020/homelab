@@ -1,5 +1,6 @@
 # The API trusts the login proxy's user header, so only the proxy may reach it.
-# Egress: DNS only (sample mode calls nothing; connectors will add named hosts).
+# Egress: DNS, and the Nextcloud demo source (namespace nextcloud, Service port 8080 → pod 80;
+# see cluster-config/infra/nextcloud). Sample mode calls nothing; other connectors add their hosts.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -22,3 +23,12 @@ spec:
       ports:
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: nextcloud }
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nextcloud
+              app.kubernetes.io/component: app
+      ports:
+        - { port: 80, protocol: TCP }

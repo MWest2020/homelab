@@ -1,0 +1,92 @@
+# Values for the official Nextcloud chart (https://nextcloud.github.io/helm/, pinned in
+# apps/infrastructure/nextcloud.yaml). A small single-replica Nextcloud that holds only the
+# synthetic "Noordwal Demo B.V." documents for Lantri. Runbook: docusaurus/docs/runbooks/nextcloud.md.
+#
+# Reached two ways, never directly from outside:
+#   - Lantri (namespace lantri) on the cluster Service nextcloud:8080, WebDAV as lantri-reader;
+#   - Mark through nextcloud-auth (oauth2-proxy, Keycloak) behind the Cloudflare tunnel.
+# networkpolicy.yaml enforces both.
+image:
+  flavor: apache
+  # Left empty, the chart uses its appVersion (35.0.4 for chart 9.4.7).
+  tag:
+
+nextcloud:
+  host: nextcloud.westerweel.work
+  # Public host plus the in-cluster names Lantri uses (Host header = Service name).
+  trustedDomains:
+    - nextcloud.westerweel.work
+    - nextcloud.nextcloud.svc.cluster.local
+    - nextcloud.nextcloud.svc
+    - nextcloud
+  # Out-of-band Secret nextcloud-admin (keys nextcloud-username, nextcloud-password),
+  # values in OpenBao kv/homelab/nextcloud-admin. Only read at first install.
+  existingSecret:
+    enabled: true
+    secretName: nextcloud-admin
+    usernameKey: nextcloud-username
+    passwordKey: nextcloud-password
+  extraEnv:
+    # oauth2-proxy and cloudflared are pods; trust X-Forwarded-* only from pod addresses.
+    # The NetworkPolicy lets only the proxy and Lantri's API reach this pod at all.
+    - { name: TRUSTED_PROXIES, value: "10.200.0.0/16" }
+    - { name: OVERWRITECLIURL, value: "https://nextcloud.westerweel.work" }
+    - { name: PHP_MEMORY_LIMIT, value: "512M" }
+    - { name: PHP_UPLOAD_LIMIT, value: "100M" }
+  configs:
+    # No egress to the internet (networkpolicy.yaml), so tell Nextcloud not to try:
+    # no app store, no update or connectivity checks. No skeleton files for new users.
+    homelab.config.php: |-
+      <?php
+      $CONFIG = array (
+        'has_internet_connection' => false,
+        'appstoreenabled' => false,
+        'updatechecker' => false,
+        'skeletondirectory' => '',
+        'templatedirectory' => '',
+        'auth.bruteforce.protection.enabled' => true,
+        'default_phone_region' => 'NL',
+        'maintenance_window_start' => 1,
+      );
+  podSecurityContext:
+    fsGroup: 33
+    seccompProfile: { type: RuntimeDefault }
+
+internalDatabase:
+  enabled: false
+
+# CNPG cluster homelab-pg: role and database `nextcloud` (cluster-config/infra/cnpg-database).
+# Secret nextcloud-db (basic-auth: username, password) is a copy of the one in cnpg-database.
+externalDatabase:
+  enabled: true
+  type: postgresql
+  host: homelab-pg-rw.cnpg-database.svc.cluster.local:5432
+  database: nextcloud
+  existingSecret:
+    enabled: true
+    secretName: nextcloud-db
+    usernameKey: username
+    passwordKey: password
+
+# Background jobs run on page loads (AJAX); a cron pod would need the RWO volume too.
+cronjob:
+  enabled: false
+
+persistence:
+  enabled: true
+  storageClass: local-path
+  accessMode: ReadWriteOnce
+  size: 5Gi
+
+resources:
+  requests: { cpu: 100m, memory: 384Mi }
+  limits:   { cpu: "1", memory: 1Gi }
+
+startupProbe:
+  enabled: true
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  failureThreshold: 60
+
+rbac:
+  enabled: false

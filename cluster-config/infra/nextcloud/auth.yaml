@@ -1,0 +1,89 @@
+# oauth2-proxy: the login door for Mark (Keycloak realm westerweel, client `nextcloud`), same
+# construction as lantri-auth (straight to Google via kc_idp_hint). The tunnel points here,
+# never at Nextcloud. Behind the door Nextcloud asks for its own login (admin account, password
+# in OpenBao kv/homelab/nextcloud-admin). Lantri does not come through here: it talks to the
+# Service nextcloud:8080 inside the cluster (networkpolicy.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nextcloud-auth
+  labels: { app: nextcloud, component: auth }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: nextcloud, component: auth }
+  template:
+    metadata:
+      labels: { app: nextcloud, component: auth }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.13.0
+          args:
+            - --provider=oidc
+            - --oidc-issuer-url=https://iam.westerweel.work/realms/westerweel
+            # Straight to Google: kc_idp_hint=google makes Keycloak skip its own
+            # login form. oauth2-proxy has no flag for an extra auth parameter and
+            # with discovery on it overwrites --login-url with the discovered one
+            # (providers.go, v7.13.0), hence discovery off and the endpoints spelled
+            # out. Without a Google IdP in the realm Keycloak ignores the hint and
+            # shows the password form, so this is safe before the IdP exists.
+            - --skip-oidc-discovery=true
+            - --login-url=https://iam.westerweel.work/realms/westerweel/protocol/openid-connect/auth?kc_idp_hint=google
+            - --redeem-url=https://iam.westerweel.work/realms/westerweel/protocol/openid-connect/token
+            - --oidc-jwks-url=https://iam.westerweel.work/realms/westerweel/protocol/openid-connect/certs
+            - --profile-url=https://iam.westerweel.work/realms/westerweel/protocol/openid-connect/userinfo
+            - --client-id=nextcloud
+            - --redirect-url=https://nextcloud.westerweel.work/oauth2/callback
+            - --upstream=http://nextcloud:8080
+            - --http-address=0.0.0.0:4180
+            # Nextcloud has its own login behind this door; it reads no user header.
+            - --pass-user-headers=false
+            - --pass-access-token=false
+            - --pass-basic-auth=false
+            - --email-domain=*
+            - --skip-provider-button=true
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --cookie-expire=10h
+            # Uploads through the web UI (Cloudflare caps a request at 100 MB anyway).
+            - --upstream-timeout=300s
+          env:
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: nextcloud-oidc, key: client_secret }
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef: { name: nextcloud-oidc, key: cookie_secret }
+          ports:
+            - { containerPort: 4180 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: /ping, port: 4180 }
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: { path: /ping, port: 4180 }
+            periodSeconds: 30
+            failureThreshold: 6
+          resources:
+            requests: { cpu: "10m", memory: "32Mi" }
+            limits:   { cpu: "250m", memory: "128Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nextcloud-auth
+  labels: { app: nextcloud, component: auth }
+spec:
+  selector: { app: nextcloud, component: auth }
+  ports:
+    - { port: 4180, targetPort: 4180 }

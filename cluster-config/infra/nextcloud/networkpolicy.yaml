@@ -1,0 +1,55 @@
+# Who may talk to Nextcloud, and where Nextcloud may talk to.
+#   In:  the login proxy (Mark, via the tunnel) and Lantri's API (namespace lantri), port 80.
+#   Out: DNS and the CNPG cluster (Postgres). No internet: no app store, no update checks
+#        (helm-values.yaml says so to Nextcloud too).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nextcloud-app
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nextcloud
+      app.kubernetes.io/component: app
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: nextcloud, component: auth }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: lantri }
+          podSelector:
+            matchLabels: { app: lantri, component: api }
+      ports:
+        - { port: 80, protocol: TCP }
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: cnpg-database }
+          podSelector:
+            matchLabels: { cnpg.io/cluster: homelab-pg }
+      ports:
+        - { port: 5432, protocol: TCP }
+---
+# The login proxy is reached only by the tunnel pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nextcloud-auth
+spec:
+  podSelector:
+    matchLabels: { app: nextcloud, component: auth }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: nextcloud, component: tunnel }
+      ports:
+        - { port: 4180, protocol: TCP }

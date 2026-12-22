@@ -1,0 +1,39 @@
+# Nextcloud as a real document source for Lantri, with ONLY the synthetic "Noordwal Demo B.V."
+# documents (Mark, 22 Dec 2026). Official chart, pinned; values and the login door / tunnel /
+# NetworkPolicies from this repo. Applied once by hand (no root app runs); runbook:
+# docusaurus/docs/runbooks/nextcloud.md.
+# Sync wave 7: after cnpg-database (4, role + database) and keycloak (5, client `nextcloud`).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nextcloud
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+  finalizers:
+    - resources-finalizer.argocd.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://nextcloud.github.io/helm/
+      chart: nextcloud
+      targetRevision: 9.4.7   # Nextcloud 35.0.4
+      helm:
+        releaseName: nextcloud
+        valueFiles:
+          - $values/cluster-config/infra/nextcloud/helm-values.yaml
+    - repoURL: https://github.com/MWest2020/homelab.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/MWest2020/homelab.git
+      targetRevision: main
+      path: cluster-config/infra/nextcloud
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nextcloud
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
