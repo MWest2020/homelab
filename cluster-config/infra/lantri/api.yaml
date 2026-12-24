@@ -61,7 +61,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       initContainers:
         - name: migrate
-          image: ghcr.io/mwest2020/theauditflow:sha-6d02645@sha256:574b11b6fea6e3b7e70cd0a32c980f038f31d728a95c4fc70617d8c112dab887
+          image: ghcr.io/mwest2020/theauditflow:sha-43968cd@sha256:74119a0816e66c29b4abb247c3af438a27a1d71b8b6a426cf06843fe3a844e4e
           args: ["migrate"]
           envFrom:
             - configMapRef: { name: lantri-config }
@@ -86,7 +86,7 @@ spec:
             limits:   { cpu: "500m", memory: "256Mi" }
       containers:
         - name: api
-          image: ghcr.io/mwest2020/theauditflow:sha-6d02645@sha256:574b11b6fea6e3b7e70cd0a32c980f038f31d728a95c4fc70617d8c112dab887
+          image: ghcr.io/mwest2020/theauditflow:sha-43968cd@sha256:74119a0816e66c29b4abb247c3af438a27a1d71b8b6a426cf06843fe3a844e4e
           args: ["api"]
           envFrom:
             - configMapRef: { name: lantri-config }
@@ -157,7 +157,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: ghcr.io/mwest2020/theauditflow:sha-6d02645@sha256:574b11b6fea6e3b7e70cd0a32c980f038f31d728a95c4fc70617d8c112dab887
+          image: ghcr.io/mwest2020/theauditflow:sha-43968cd@sha256:74119a0816e66c29b4abb247c3af438a27a1d71b8b6a426cf06843fe3a844e4e
           args: ["worker"]
           envFrom:
             - configMapRef: { name: lantri-config }
