@@ -102,12 +102,17 @@ data:
   #   build (the Access-protected preview now, its own domain later). An
   #   origin not on this list gets 403 "origin" and the app unlocks without
   #   counting, so this only decides whether a device is counted.
-  NETNL_BAZIBO_ALLOWED_ORIGINS: "https://bazibo.nl,https://mwest2020.github.io,https://localhost,capacitor://localhost,https://honeybomb.pages.dev,https://honeybomb.westerweel.work"
+  #   cortibo.nl and www.cortibo.nl since 24 Dec 2026: Cortibo's website counts a
+  #   code there (zirabo flag code-tellen "web", Mark's mail: "Code live").
+  NETNL_BAZIBO_ALLOWED_ORIGINS: "https://bazibo.nl,https://mwest2020.github.io,https://localhost,capacitor://localhost,https://honeybomb.pages.dev,https://honeybomb.westerweel.work,https://cortibo.nl,https://www.cortibo.nl"
   NETNL_BAZIBO_PLAY_PRODUCTS: "work.westerweel.bazibo:unlock_all:bazibo,work.westerweel.zirabo:full_unlock:zirabo"
   NETNL_BAZIBO_APPLE_PRODUCTS: "work.westerweel.bazibo:unlock_all:bazibo"
-  # - The five-language "10 in Bazibo, 3 in each other app" line in the code
-  #   mail and on the claim page: off until the apps' texts go live.
-  NETNL_BAZIBO_MAIL_ALL_APPS: "0"
+  # - The five-language line in the code mail and on the claim page ("Werkt op
+  #   10 apparaten in Bazibo. In onze andere apps op 3 apparaten per app ... Deze
+  #   code werkt in meerdere apps van ons. Zie welke: westerweel.work/code/";
+  #   internetnl-cli#34, no single app named): on since 24 Dec 2026 (Mark's
+  #   mail: "Code live"). Roll back: "0" and restart deploy/netnl.
+  NETNL_BAZIBO_MAIL_ALL_APPS: "1"
 
   # Nines web unlock codes (internetnl-cli#29; Mark's "1. ok. 2. ok." of
   # 15 Dec 2026 on MWest2020/nines #50 and #82): the same pod, its own key,
