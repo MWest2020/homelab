@@ -235,6 +235,13 @@ Roll back:
   ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'
   ```
 
+- **The one-code mail line is wrong** (24 Dec 2026: `NETNL_BAZIBO_MAIL_ALL_APPS: "1"` with `sha-b7b1a7a`,
+  internetnl-cli#33/#34, the line "Deze code werkt in meerdere apps van ons. Zie welke: westerweel.work/code/";
+  also `https://cortibo.nl` and `https://www.cortibo.nl` in `NETNL_BAZIBO_ALLOWED_ORIGINS`): set
+  `NETNL_BAZIBO_MAIL_ALL_APPS: "0"` in the ConfigMap and, once Argo CD has synced, `ssh jumpy 'kubectl -n netnl
+  rollout restart deploy/netnl'` (the pods read the ConfigMap only at start); the mail and the claim page are as
+  before. The image itself changes nothing else (the line is behind the switch); back to `sha-1224193`
+  (`@sha256:e622c1f56a96d6a7d2b89c4f96750b75db848f29536759f2a8aaae08013f3c42`) by reverting the commit.
 - **The store no-access fix regresses** (`sha-1224193`, internetnl-cli#32: no access to an app is
   `502 store` instead of `402`, and `store-voided` warns instead of failing): back to `sha-9b98110`
   (`@sha256:a0c1c42b4bc825392e322b5c2310a430dbcc74c5adefe02c25105d26df22a6ec`) by reverting that
