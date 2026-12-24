@@ -235,6 +235,10 @@ Roll back:
   ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'
   ```
 
+- **The mail line without the forget promise regresses** (`sha-f403f3d`, internetnl-cli#35, 24 Dec 2026: the
+  one-code line no longer says "Je kunt oude apparaten zelf weghalen", it says "Zijn alle apparaten al in gebruik?
+  Mail naar hallo@bazibo.nl, dan helpen we je."; nothing else changed): back to `sha-b7b1a7a`
+  (`@sha256:dbc0e2fdb7af95dd70450b92a69a231e88a4e01a4e39505011340f7e0b382d4e`) by reverting the commit.
 - **The one-code mail line is wrong** (24 Dec 2026: `NETNL_BAZIBO_MAIL_ALL_APPS: "1"` with `sha-b7b1a7a`,
   internetnl-cli#33/#34, the line "Deze code werkt in meerdere apps van ons. Zie welke: westerweel.work/code/";
   also `https://cortibo.nl` and `https://www.cortibo.nl` in `NETNL_BAZIBO_ALLOWED_ORIGINS`): set
