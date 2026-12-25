@@ -235,6 +235,10 @@ Roll back:
   ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'
   ```
 
+- **The code mail's copy-and-paste line regresses** (`sha-7103680`, internetnl-cli#38, 25 Dec 2026: one line in the
+  Bazibo code mail, nl and en, "tap the link, or press and hold the code, Copy, and paste it into Bazibo under
+  Settings › I have a code; scanning in the app only works on Android"; nothing else changed): back to `sha-6261c69`
+  (`@sha256:baea7a6b6666a33cb7f8713f93b7c8e3b77279ec7f0b91f4fc2bc738dc30d995`) by reverting the commit.
 - **The device retention regresses** (`sha-6261c69`, internetnl-cli#36/#37, 25 Dec 2026: `netnl-admin prune`, the
   CronJob `netnl-prune` every 10 minutes, also deletes a `bazibo_device` / `nines_device` row after 24 months without
   activity and carries its activations in the new tables `bazibo_device_purged` / `nines_device_purged`, created
