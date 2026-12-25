@@ -235,6 +235,15 @@ Roll back:
   ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl'
   ```
 
+- **The device retention regresses** (`sha-6261c69`, internetnl-cli#36/#37, 25 Dec 2026: `netnl-admin prune`, the
+  CronJob `netnl-prune` every 10 minutes, also deletes a `bazibo_device` / `nines_device` row after 24 months without
+  activity and carries its activations in the new tables `bazibo_device_purged` / `nines_device_purged`, created
+  `IF NOT EXISTS` on the first start; nothing else changed): back to `sha-f403f3d`
+  (`@sha256:c8711b0ab8ce26637a8b5f53a55117736984cf08a160b6f3cb1db8f3761e0952`) by reverting the commit (urgent:
+  pause Argo CD's automated sync and `kubectl -n netnl set image` on `deploy/netnl` and `deploy/netnl-admin` first).
+  The database stays usable by `sha-f403f3d`: the two tables are only extra. The 24-month rule is on the English
+  privacy page's US section (bazibo `site-privacy-us`), so a rollback that lasts longer than a day needs that text
+  checked too.
 - **The mail line without the forget promise regresses** (`sha-f403f3d`, internetnl-cli#35, 24 Dec 2026: the
   one-code line no longer says "Je kunt oude apparaten zelf weghalen", it says "Zijn alle apparaten al in gebruik?
   Mail naar hallo@bazibo.nl, dan helpen we je."; nothing else changed): back to `sha-b7b1a7a`

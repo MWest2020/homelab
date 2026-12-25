@@ -30,7 +30,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: store-voided
-              image: ghcr.io/mwest2020/internetnl-cli:sha-f403f3d@sha256:c8711b0ab8ce26637a8b5f53a55117736984cf08a160b6f3cb1db8f3761e0952
+              image: ghcr.io/mwest2020/internetnl-cli:sha-6261c69@sha256:baea7a6b6666a33cb7f8713f93b7c8e3b77279ec7f0b91f4fc2bc738dc30d995
               imagePullPolicy: IfNotPresent
               command: ["netnl-admin", "bazibo", "store-voided"]
               env:
