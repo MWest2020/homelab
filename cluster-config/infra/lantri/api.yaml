@@ -38,6 +38,11 @@ data:
   # id comes from Secret lantri-drive (env below). The bundled copy is off.
   DRIVE_SERVICE_ACCOUNT_FILE: "/var/run/lantri-drive/service-account.json"
   FOLDER_SOURCE_ENABLED: "false"
+  # Masking before the model (theauditflow ADR 0014): our own recogniser instance (recogniser.yaml);
+  # the key secret comes from Secret lantri-masking (MASKING_SECRET, OpenBao kv/lantri/masking). Whether
+  # a workspace masks is its owner's choice in the app, off by default.
+  MASKING_NER_URL: "http://lantri-recogniser.lantri.svc:8080"
+  MASKING_NER_TIMEOUT_S: "240"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -92,6 +97,7 @@ spec:
             - configMapRef: { name: lantri-config }
             - secretRef: { name: lantri-db }
             - secretRef: { name: lantri-nextcloud }
+            - secretRef: { name: lantri-masking, optional: true }
           env:
             - name: DRIVE_FOLDER_ID
               valueFrom:
@@ -163,6 +169,7 @@ spec:
             - configMapRef: { name: lantri-config }
             - secretRef: { name: lantri-db }
             - secretRef: { name: lantri-nextcloud }
+            - secretRef: { name: lantri-masking, optional: true }
           env:
             - name: DRIVE_FOLDER_ID
               valueFrom:

@@ -4,7 +4,8 @@
 # signing keys through Keycloak's edge proxy (Service keycloak:8080 → pods component=edge, which
 # allow only realm paths; same route as wordsworth's JWKS fetch). The worker reads the sources; the
 # API only lists them. Only the worker reaches the internet, for Drive (policy lantri-worker-drive
-# below); no model is called in this cluster.
+# below); no model is called in this cluster. Worker and API reach Lantri's own name recogniser
+# (lantri-recogniser, masking before the model); the recogniser reaches nothing.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -44,6 +45,11 @@ spec:
       ports:
         - { port: 80, protocol: TCP }
     - to:
+        - podSelector:
+            matchLabels: { app: lantri, component: recogniser }
+      ports:
+        - { port: 8080, protocol: TCP }
+    - to:
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: cnpg-database }
           podSelector:
@@ -78,6 +84,11 @@ spec:
       ports:
         - { port: 80, protocol: TCP }
     - to:
+        - podSelector:
+            matchLabels: { app: lantri, component: recogniser }
+      ports:
+        - { port: 8080, protocol: TCP }
+    - to:
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: cnpg-database }
           podSelector:
@@ -104,3 +115,23 @@ spec:
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
       ports:
         - { port: 443, protocol: TCP }
+---
+# Lantri's own name recogniser (recogniser.yaml): only the worker (scans) and the API (the masking page's
+# test field) may reach it, and it has no egress at all: its models are in the image.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lantri-recogniser
+spec:
+  podSelector:
+    matchLabels: { app: lantri, component: recogniser }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: lantri, component: worker }
+        - podSelector:
+            matchLabels: { app: lantri, component: api }
+      ports:
+        - { port: 8080, protocol: TCP }
+  egress: []
