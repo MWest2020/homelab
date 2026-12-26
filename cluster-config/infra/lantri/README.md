@@ -12,6 +12,10 @@ Runbook: `docusaurus/docs/runbooks/lantri.md`.
   (`../cnpg-database`). Sources: the in-cluster Nextcloud (`../nextcloud`, Secret
   `lantri-nextcloud`) and the Drive half of the synthetic set bundled in the image.
 
+- Masking before the model: `lantri-recogniser` (`recogniser.yaml`) is Lantri's own OpenAnonymiser
+  Light instance (the image wordsworth runs, not wordsworth's instance), reachable only from the
+  worker and the API, with no egress. A workspace owner switches masking on in the app; with it on, a
+  scan that cannot reach the recogniser stops before any model call (`masking_unavailable`).
 - Public: https://lantri.westerweel.work, behind Keycloak (client `lantri`) via
   `lantri-auth` (oauth2-proxy, PKCE; Keycloak requires PKCE S256 for the client), which passes the ID token to the API. The
   API verifies that token itself (AUTH_MODE=oidc), allows only the addresses in
@@ -34,6 +38,10 @@ Runbook: `docusaurus/docs/runbooks/lantri.md`.
     for the Drive source), from OpenBao `kv/lantri/drive`; optional, mounted at
     `/var/run/lantri-drive`. Runbook: `docusaurus/docs/runbooks/lantri.md`,
     "Google Drive".
+  - `lantri-masking` (key `MASKING_SECRET`, 48 characters): the instance secret each workspace's
+    placeholder key is derived from (masking before the model, theauditflow ADR 0014); OpenBao
+    `kv/lantri/masking` (`masking_secret`). Optional in the manifests: without it nobody can switch
+    masking on. Changing it changes every placeholder, so the next masked scan asks every request again.
   - `ghcr-pull`, copied from namespace `agents` (the package is private); see
     `convergence/README.md` for the command.
 - The Argo CD Application was applied once by hand (no root app runs).
