@@ -24,6 +24,19 @@ data:
   WORDSWORTH_EMBEDDING_MODEL: "bge-m3"
   WORDSWORTH_EMBEDDING_DIM: "1024"
   WORDSWORTH_LLM_MODEL: "llama3.2:3b"
+  # /ask reads the best 5 passages of the first 20 hybrid hits instead of the
+  # 5 whole documents (wordsworth change contextual-passages-and-rerank, Mark's
+  # decision of 2026-12-26 on wordsworth#652). Whole documents overflow the
+  # model's 4,096-token window, and Ollama then drops the start of the prompt
+  # without an error (wordsworth#653): by the offline estimate the right
+  # document reached the model for 13% of the known items with documents and
+  # 78% with passages. Every indexed document has matching passage vectors
+  # (409 of 409, checked 2026-12-26). Rollback: remove this line.
+  WORDSWORTH_ASK_SOURCES: "passages"
+  # The window /ask fits its prompt to and sends as num_ctx (wordsworth change
+  # ask-fits-the-window). 4096 is what Ollama 0.6.8 already runs llama3.2:3b
+  # at, so setting it reloads nothing.
+  WORDSWORTH_LLM_NUM_CTX: "4096"
   WORDSWORTH_OPENANONYMISER_URL: "http://openanonymiser.openanonymiser.svc.cluster.local:8080"
   WORDSWORTH_OPENANONYMISER_TIMEOUT: "180"
   WORDSWORTH_S3_ENDPOINT_URL: "http://seaweedfs.seaweedfs.svc.cluster.local:8333"
