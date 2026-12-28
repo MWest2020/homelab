@@ -88,20 +88,22 @@ Argo CD-apps, geordend met sync-waves zodat operators en storage vóór hun afne
   de database liggen — herleidbaar voor wie dat mag, betekenisloos voor de rest.
   **Hybride zoeken** houdt sinds 2026-10-04 de gefuseerde BM25 + kNN-rangorde aan
   (`WORDSWORTH_HYBRID_FINAL_RANK=rrf`) in plaats van achteraf op cosine over het hele
-  document te sorteren; `/ask` krijgt 900 s voor de generatie (`WORDSWORTH_LLM_TIMEOUT`).
+  document te sorteren; `/ask` krijgt 900 s voor de generatie (`WORDSWORTH_LLM_TIMEOUT`)
+  en leest sinds 2026-12-27 **passages** in plaats van hele documenten, passend gemaakt
+  op het venster van het model (4096 tokens).
 - **PostgreSQL**: CNPG-cluster `homelab-pg` — PG17 (digest-gepind), 3 instances met
   anti-affinity over de workers; app-credentials genereert de operator zelf.
-- **Object storage**: SeaweedFS (`weed server -s3`, ClusterIP `:8333`) is de S3-store
-  voor de documenten — de data is in augustus 2026 checksum-geverifieerd gemigreerd
-  vanaf MinIO (zie [Archief](../archief/)). Eén all-in-one pod (master + volume + filer
-  + S3) op een RWO-PVC, volumes van maximaal 1 GiB; een collectie groeit met **één
-  volume per keer** (`WEED_MASTER_VOLUME_GROWTH_COPY_1=1`, zie
-  [Beslissingen](../beslissingen/)).
+- **Object storage**: SeaweedFS (S3 op ClusterIP `:8333`) bewaart de documenten. Sinds
+  2026-11-08 overleeft het de uitval van een worker: **3 masters** in Raft, **3
+  volumeservers** (één per worker, elk volume met een kopie op een tweede server) en
+  **2 stateless filers** met de S3-gateway, die hun metadata in `homelab-pg` bewaren.
+  Beheer: [SeaweedFS](../runbooks/seaweedfs.md); de oude vorm: [Archief](../archief/).
 - **Caller-auth (opt-in)**: API-keys via het out-of-band Secret `wordsworth-apikeys`.
   Daarnaast een **EUDI-VC reveal-gate** (TEST-issuer, `REQUIRED=false`): een aangeboden
   verifiable credential versmalt een reveal tot grant ∩ VC-geautoriseerde types; zonder
   VC blijft reveal puur grant-gebaseerd. Twee label-scopes versmallen de kring
-  bovendien per caller-label: alleen `console` en `cli` mogen de volledige
+  bovendien per caller-label: alleen `console`, `cli` en de beheerder
+  (op geverifieerd e-mailadres) mogen de volledige
   de-identified tekst lezen (`WORDSWORTH_CORPUS_READ_LABELS`) en reveal-grants
   uitgeven of intrekken (`WORDSWORTH_GRANT_ISSUER_LABELS`).
 - **Toegang via de tailnet**: naast de gewone ClusterIP-Service is er één ingang, een
@@ -154,7 +156,8 @@ internet ──▶ Cloudflare Tunnel  (api.westerweel.work)     ─┤─▶ Ser
   CoreDNS-rewrite wijst `netnl.westerweel.work` in-cluster naar die Service, omdat de
   instance-nginx strikte SNI doet en het certificaat voor precies die naam serveert.
 - Elke meet-route vereist **HTTP Basic per tenant**; een `netnl-prune`-CronJob (elke
-  10 min) ruimt verlopen requests en oude audit-rows op.
+  10 min) ruimt verlopen requests en oude audit-rows op, en sinds 2026-12-25 ook
+  apparaatregistraties van ontgrendelcodes na 24 maanden zonder activiteit.
 - **Dagelijkse showcase-meting** (`netnl-measure`-CronJob, 05:17 UTC): meet drie eigen
   hostnames via het **publieke** endpoint — dezelfde weg als een echte tenant, inclusief
   tunnel en facade — en publiceert het resultaat naar de demo-repo
@@ -185,6 +188,46 @@ digest-gepind.
     inloggen gaat via Keycloak (OIDC).
   - tailnet-intern via een Tailscale-Ingress (MagicDNS-cert): de volledige server, de
     REST-API inbegrepen, voor CLI- en operatorgebruik.
+
+## Keycloak: één login voor de apps
+
+**Keycloak** (realm `westerweel`, sync-wave 5) is de identity provider voor Wordsworth,
+Wanderer, Lantri en Nextcloud. De realm staat in Git en wordt bij elke sync toegepast.
+
+- **Publiek** op `iam.westerweel.work`, via een Cloudflare Tunnel en een eigen
+  **edge-proxy** (nginx met een allow-list): alleen wat een OIDC-login nodig heeft komt
+  erdoor. De admin-console is tailnet-only.
+- **Google-login** voor bestaande gebruikers; zonder Google-account kan het met
+  wachtwoord en TOTP.
+
+Beheer: [Keycloak](../runbooks/keycloak.md).
+
+## Lantri: auditvoorbereiding (preview)
+
+**Lantri** (werknaam, `MWest2020/theauditflow`, sync-wave 7) leest documenten alleen-lezen
+en bereidt een audit voor. De preview draait uitsluitend op **synthetische data**, en er
+wordt in het cluster **geen model aangeroepen**: een fake provider speelt vaste antwoorden af.
+
+```
+lantri.westerweel.work ─▶ Cloudflare Tunnel ─▶ oauth2-proxy (Keycloak) ─▶ lantri-api
+                                                                              │ scanopdracht
+Nextcloud (in-cluster) ─┐                                                     ▼
+Google Drive (Viewer)  ─┴────────────────▶ lantri-worker ─────────▶ PostgreSQL (homelab-pg)
+                                                 │
+                                                 ▼
+                                    lantri-recogniser (geen egress)
+```
+
+- **API en worker gescheiden**: de API zet een scan klaar, de worker leest de bronnen en
+  slaat het resultaat op. Alleen de worker mag naar internet, en alleen op 443 (voor Drive).
+- **Twee databaserollen**: een migratierol bezit het schema, de app-rol heeft alleen
+  rijtoegang en kan row-level security niet uitzetten.
+- **Maskeren vóór het model** (sinds 2026-12-26, per workspace aan te zetten): een eigen
+  OpenAnonymiser-instance herkent namen; is die onbereikbaar, dan stopt de scan.
+- **Nextcloud** (sync-wave 7) dient alleen als demobron: Lantri's account kan er lezen,
+  niet schrijven.
+
+Beheer: [Lantri](../runbooks/lantri.md) en [Nextcloud](../runbooks/nextcloud.md).
 
 ## Convergence: de game (devnet)
 

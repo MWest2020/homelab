@@ -9,7 +9,7 @@ Lantri (working name) is the read-only audit-preparation tool from
 [MWest2020/theauditflow](https://github.com/MWest2020/theauditflow). The preview at
 **https://lantri.westerweel.work** shows landscape, triage and audit preparation on
 **synthetic data only**: made-up documents of a fictional company, with a banner that says so.
-Since theauditflow `e2b25fa` (now `c7ccfff`) the scan pipeline runs here: **Start scan** on the dashboard
+Since theauditflow `e2b25fa` the scan pipeline runs here: **Start scan** on the dashboard
 queues a scan; `lantri-worker` reads the sources, extracts, checks every quote, applies the
 rules and stores the result in PostgreSQL; the dashboard then shows that scan. **No model is
 called in the cluster**: `LLM_PROVIDER=fake` replays the hand-written answers for the model's
@@ -31,7 +31,7 @@ Document sources: the in-cluster [Nextcloud](nextcloud.md) with the Nextcloud ha
 synthetic set (plain http over the pod network, `NEXTCLOUD_ALLOW_CLUSTER_HTTP=true`), and the
 Drive half in Google Drive, folder *Noordwal demo* shared read-only with the service account
 `lantri-drive` (since 23 December 2026, see *Google Drive* below). NetworkPolicies: API and worker
-reach DNS and CNPG `homelab-pg`; the worker (and the API) reach Nextcloud; only the worker reaches
+reach DNS, CNPG `homelab-pg`, Nextcloud and the name recogniser (see *Masking* below); only the worker reaches
 the internet, on 443 to public addresses, for Drive (`lantri-worker-drive`).
 
 The product site (theauditflow `site/`, Dutch and English) is served by the API at
@@ -104,15 +104,46 @@ create a workspace from the header (they become its owner); on this synthetic-da
 the same demo sources. **Audit log** (owner, auditor) lists who did what; refused attempts are in it
 too.
 
+## Masking before the model
+
+Since 26 December 2026 (#177, #178; theauditflow ADR 0014) a workspace can replace names with
+placeholders before any text goes to a model. It is **off by default**; the workspace owner
+switches it on in the app.
+
+| Piece | What |
+|---|---|
+| `lantri-recogniser` (`recogniser.yaml`) | OpenAnonymiser Light, the image Wordsworth runs but Lantri's **own instance**: one replica, CPU only, models baked into the image |
+| NetworkPolicy `lantri-recogniser` | only the worker (scans) and the API (the masking page's test field) get in; no egress at all |
+| Secret `lantri-masking` (key `MASKING_SECRET`) | the secret each workspace's placeholder key is derived from; OpenBao `kv/lantri/masking` (`masking_secret`) |
+| `MASKING_NER_URL`, `MASKING_NER_TIMEOUT_S` (240) | in ConfigMap `lantri-config` |
+
+- **Fails closed.** With masking on, a scan that cannot reach the recogniser stops before any model
+  call, with `masking_unavailable`.
+- **The Secret is optional in the manifests.** Without it the pods start, but nobody can switch
+  masking on.
+- **Do not rotate `MASKING_SECRET` casually.** A new value changes every placeholder, so the next
+  masked scan asks every request again.
+- **Slow start is normal.** Loading the models takes 1 to 3 minutes. After that the probes are TCP,
+  because a forward pass blocks the health route. Scans cache the result per text, so only changed
+  text is read again.
+
+```bash
+kubectl -n lantri get pods -l component=recogniser          # 1/1 Running
+kubectl -n lantri logs deploy/lantri-recogniser --tail=20
+kubectl -n lantri get secret lantri-masking                 # missing: masking cannot be switched on
+```
+
 ## New build
 
 theauditflow publishes `ghcr.io/mwest2020/theauditflow:sha-<commit>` (private). Put the
-`tag@sha256:` reference in `cluster-config/infra/lantri/api.yaml` and merge; Argo CD rolls it out.
+`tag@sha256:` reference in `cluster-config/infra/lantri/api.yaml`, in all three places (`migrate`,
+`api`, `worker`), and merge; Argo CD rolls it out.
 
 ## Secrets (out of band)
 
-Listed in `cluster-config/infra/lantri/README.md`: `lantri-tunnel`, `lantri-oidc` (also in
-namespace `keycloak`), `lantri-drive` (optional, see below), `ghcr-pull`.
+Listed in `cluster-config/infra/lantri/README.md`: `lantri-db`, `lantri-migrate-db`,
+`lantri-nextcloud`, `lantri-tunnel`, `lantri-oidc` (also in namespace `keycloak`), `lantri-drive`
+(see below), `lantri-masking` (optional, see above), `ghcr-pull`.
 
 ## Google Drive
 
@@ -166,7 +197,7 @@ kubectl -n lantri get pods
 
 ## Turn it off
 
-Scale `lantri-api`, `lantri-worker` and `lantri-tunnel` to 0 in git, or delete the Application.
+Scale `lantri-api`, `lantri-worker`, `lantri-recogniser` and `lantri-tunnel` to 0 in git, or delete the Application.
 Back to fixed sample answers without the pipeline: `DATA_MODE: "sample"` in `api.yaml` (the
 database keeps decisions either way). The tunnel and
 its CNAME stay at Cloudflare until removed by API.

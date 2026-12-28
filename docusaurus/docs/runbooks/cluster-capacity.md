@@ -14,8 +14,9 @@ this page is a snapshot, the nodes are the truth.
 ## Disk is the tight resource
 
 The workers' OS disks (about 50 GB each) also hold the local-path volumes. On
-2026-12-10 the kubelet node filesystem was 77-81 % used on the three workers
-(node-03 the fullest), against 14-15 % on the control-plane nodes. Before you
+2026-12-27 the kubelet node filesystem was 67 % (node-01), 77 % (node-02) and
+54 % (node-03) used; the control-plane nodes sat at 14-15 % (2026-12-10). It
+moves fast: node-03 was still at 83 % the day before. Before you
 add a workload with a local-path volume or large images, check free space
 first:
 

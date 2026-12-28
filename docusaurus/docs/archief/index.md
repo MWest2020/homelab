@@ -85,6 +85,16 @@ nieuwe model staat onder [Architectuur](../architectuur/), het waarom onder
   gelijktijdige `/ask`-calls op 2026-09-26 met een OOM-kill van beide pods aantoonden.
   Nu 7Gi, gemeten.
 
+## SeaweedFS als één pod (augustus – november 2026)
+
+SeaweedFS begon als één **all-in-one pod** (`weed server -s3`: master, volume, filer en S3)
+op een local-path-volume op node-01, met de metadata in een leveldb op datzelfde volume.
+Vanaf 2026-10-28 stond er een tweede volumeserver naast, zodat de documenten op twee nodes
+stonden; de metadata nog niet. Op **2026-11-08** is dit vervangen door de huidige vorm (zie
+[Architectuur](../architectuur/)). Het oude volume wordt hergebruikt door
+`seaweedfs-volume-data`. Verslag en rollback:
+[SeaweedFS HA-migratie](../runbooks/seaweedfs-ha-migration.md).
+
 ## Wordsworth-CLI via http :8000 (tot 2026-11-01)
 
 De CLI (`wordsworthctl`) sprak de API aan via een aparte Tailscale-LoadBalancer:

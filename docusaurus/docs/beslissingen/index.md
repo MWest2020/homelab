@@ -197,9 +197,38 @@ De keuze zit achter een instelling en is eerst met de oude waarde als standaard
 uitgerold, zodat het gedrag pas veranderde met een zichtbare config-commit. Sinds
 2026-10-05 is de gefuseerde rangorde ook de standaard in de code; de instelling blijft
 expliciet in de ConfigMap staan. Het is een
-**tussenstap**: de eigenlijke oplossing is zoeken op passages in plaats van hele
-documenten. De passage-index wordt al gebouwd en gemeten, maar het zoeken gebruikt hem
-nog niet.
+**tussenstap**: de eigenlijke oplossing is werken met passages in plaats van hele
+documenten. `/ask` doet dat sinds 2026-12-27.
+
+## `/ask` leest passages, geen hele documenten
+
+`/ask` gaf het model de vijf best gevonden documenten in hun geheel. Die passen niet in
+het venster van 4096 tokens van `llama3.2:3b`, en Ollama laat dan **zonder foutmelding**
+het begin van de prompt vallen: het goede document kon gevonden zijn zonder dat het model
+het zag (wordsworth#653).
+
+| Aanpak | Goede document bereikt het model (offline schatting) |
+|---|---|
+| 5 hele documenten | 13 % |
+| beste 5 passages uit de eerste 20 treffers | 78 % |
+
+- **Passend maken in plaats van laten afkappen.** `/ask` stemt de prompt af op het venster
+  en stuurt die waarde mee (`WORDSWORTH_LLM_NUM_CTX=4096`). Dat is wat Ollama al
+  gebruikte, dus het model hoeft niet opnieuw te laden.
+- **Eerst controleren, dan omzetten.** Alle 409 geïndexeerde documenten hadden
+  passagevectoren voordat de instelling aanging. Terug is één regel weghalen.
+
+## Lantri maskeert met een eigen instance, en stopt als die ontbreekt
+
+Lantri kan namen vervangen door placeholders voordat tekst naar een model gaat
+(theauditflow ADR 0014). Drie keuzes:
+
+- **Eigen OpenAnonymiser, niet die van Wordsworth.** Zelfde image, aparte instance in de
+  eigen namespace; de herkenner wordt niet gedeeld met een andere app.
+- **Geen egress.** De modellen zitten in het image, dus de herkenner hoeft nergens heen. De
+  NetworkPolicy laat alleen Lantri's worker en API binnen.
+- **Fail-closed.** Staat maskeren aan en is de herkenner onbereikbaar, dan stopt de scan
+  vóór de eerste modelaanroep, in plaats van ongemaskeerd door te gaan.
 
 ## Netwerklogboek i.p.v. een metrics-stack
 
@@ -263,6 +292,23 @@ Een volgende groei van `wordsworth` had zeven vrije slots tegelijk nodig gehad �
 waren er niet. Sinds 2026-10-07 staat `WEED_MASTER_VOLUME_GROWTH_COPY_1=1`: een
 collectie groeit met één volume (maximaal 1 GiB, `-master.volumeSizeLimitMB=1024`) per
 keer en gebruikt alleen de slots die ze echt vult.
+
+Dit ging over de all-in-one pod. In de HA-vorm hieronder groeien gerepliceerde volumes met
+**twee** tegelijk (`WEED_MASTER_VOLUME_GROWTH_COPY_2=2`) en heeft elke volumeserver 20 slots.
+
+### Van één pod naar drie nodes (2026-11-08)
+
+De documenten stonden al op twee nodes, maar de metadata (welke S3-key is welk bestand)
+stond op één. Viel node-01 uit, dan waren de kopieën er nog en kon S3 ze niet vinden.
+
+- **Metadata in Postgres.** `homelab-pg` draait al met drie instances, dus de filers
+  worden stateless. De prijs: S3 hangt nu af van de database.
+- **Drie masters, drie volumeservers.** Drie masters houden een meerderheid na één uitval.
+  Met drie volumeservers vindt een nieuw volume ook dan nog twee plekken.
+- **Vrije slots tellen mee.** De eerste poging (31 oktober) is teruggedraaid: met node-01
+  weg waren er geen twee servers met een vrij slot en faalden de writes.
+
+Verslag: [SeaweedFS HA-migratie](../runbooks/seaweedfs-ha-migration.md).
 
 ## netnl: facade in-cluster, batch-instance op de VPS
 
@@ -353,7 +399,8 @@ reproduceerbaar, bisect-baar en terug te rollen met een revert.
 
 Een reveal-grant is de sleutel tot klare PII. "Iedereen met een API-key" is daarvoor een
 te grote kring, dus bepaalt `WORDSWORTH_GRANT_ISSUER_LABELS` welke caller-labels grants
-mogen uitgeven of intrekken (nu `console` en `cli`). Bewust **fail-closed**: leeg
+mogen uitgeven of intrekken (nu `console`, `cli` en de beheerder, op geverifieerd
+e-mailadres). Bewust **fail-closed**: leeg
 betekent niemand, anders dan bij de corpus-read-scope. Aanleiding
 was een security-review waarin `POST /grants` geen eigen autorisatie had.
 

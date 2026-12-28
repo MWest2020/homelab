@@ -194,11 +194,24 @@ kubectl -n ollama get pods -o wide                          # ollama-0/-1 op ver
 kubectl -n ollama logs ollama-0 -c models                   # "model bge-m3:latest = … (pinned)"
 ```
 
+### `/ask`: passages en het contextvenster
+
+Sinds 2026-12-27 leest `/ask` de beste 5 **passages** uit de eerste 20 hybride treffers, niet
+meer 5 hele documenten, en past het de prompt in het venster van het model (waarom: zie
+[Beslissingen](../beslissingen/)). Twee instellingen in `wordsworth-config`:
+
+| Instelling | Waarde | Let op |
+|---|---|---|
+| `WORDSWORTH_ASK_SOURCES` | `passages` | terug naar hele documenten: regel weghalen |
+| `WORDSWORTH_LLM_NUM_CTX` | `4096` | gelijk aan wat Ollama al gebruikte, dus het model hoeft niet opnieuw te laden |
+
+Sinds dezelfde dag vereist `/ask` ook een **dossier** (wordsworth#656, #657).
+
 ### `/ask` is traag of loopt in een timeout
 
 Elke Ollama-instance behandelt **één request per model tegelijk**
 (`OLLAMA_NUM_PARALLEL=1`). Een tweede `/ask` op dezelfde instance wacht dus in de rij;
-dat is opzet, geen storing.
+dat is opzet, geen storing. De metingen hieronder zijn van vóór de overstap op passages.
 
 | Situatie (gemeten 2026-09-28, k=8) | Duur |
 |---|---|
@@ -331,7 +344,7 @@ tailscale-operator muteert die Service naar `ExternalName`, dus de Application h
 # Tenant-credential uitgeven (wachtwoord wordt éénmalig geprint)
 kubectl -n netnl exec deploy/netnl -- netnl-admin user add <naam>
 
-# Nieuwe image-versie: digest resolven en pinnen in deployment.yaml + prune-cronjob.yaml
+# Nieuwe image-versie: digest resolven en pinnen in deployment.yaml, admin.yaml en álle *-cronjob.yaml
 docker buildx imagetools inspect ghcr.io/mwest2020/internetnl-cli:sha-<short>
 ```
 
@@ -676,6 +689,19 @@ Een mislukte melding laat de agent **nooit** falen: documentatie bijwerken is he
 werk, melden is het verslag ervan. Staat ratatoskr niet op de host, dan meldt hij
 niets en draait hij gewoon door. Instelbaar met `DOCS_AGENT_PING`,
 `DOCS_AGENT_IDENT` en `DOCS_AGENT_CHAN`.
+
+## Runbooks per onderdeel
+
+| Onderdeel | Runbook |
+|---|---|
+| Uitrollen en controleren | [Argo CD: sync en verificatie](argocd-sync-and-verify.md) |
+| Inloggen | [Keycloak](keycloak.md) |
+| Database | [CNPG-back-up](cnpg-backup.md) |
+| Object storage | [SeaweedFS](seaweedfs.md), [HA-migratie](seaweedfs-ha-migration.md) |
+| Sleutels | [Key-back-ups](key-backups.md) |
+| Capaciteit | [Capaciteit en probes](cluster-capacity.md) |
+| Apps | [Lantri](lantri.md), [Nextcloud](nextcloud.md), [Convergence](convergence.md), [Jarvis](jarvis.md) |
+| Edge en beveiliging | [Cloudflare-edge](cloudflare-edge.md), [Cloudflare Pages](cloudflare-pages.md), [Security-rapport](security-report.md) |
 
 ## Buiten het cluster
 

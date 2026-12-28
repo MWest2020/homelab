@@ -13,8 +13,8 @@ fictional company "Noordwal Demo B.V." It is the real Nextcloud source Lantri re
 
 - **Lantri** (cluster-internal): `http://nextcloud.nextcloud.svc.cluster.local:8080`, WebDAV as
   user `lantri-reader` with an app password. The NetworkPolicy `nextcloud-app` lets in only the
-  login proxy and Lantri's API pods (`app=lantri, component=api`); `lantri-api` has the matching
-  egress rule.
+  login proxy and Lantri's API and worker pods (`app=lantri`, `component=api` or `worker`); both
+  have the matching egress rule.
 - **Mark** (browser): `https://nextcloud.westerweel.work` → Cloudflare tunnel `nextcloud` →
   `nextcloud-tunnel` (cloudflared, two replicas) → `nextcloud-auth:4180` (oauth2-proxy, Keycloak
   realm `westerweel`, client `nextcloud`, straight to Google like Lantri) → Nextcloud.
@@ -140,10 +140,9 @@ is blocked. `theauditflow preflight --fetch-sample` (theauditflow `e478752`): ok
   mount point.
 - **`PROPPATCH` of `oc:favorite` answers 200.** Favourites are per user and do not touch the
   file.
-- **The in-cluster URL is http.** theauditflow accepts http for localhost only, so Lantri cannot
-  use `NEXTCLOUD_URL=http://nextcloud.nextcloud.svc.cluster.local:8080` until its config allows
-  that (or the Service gets TLS that its client trusts). The Secret `lantri/lantri-nextcloud` is
-  ready but not mounted in `lantri-api`.
+- **The in-cluster URL is http.** By default theauditflow accepts http for localhost only. Lantri
+  sets `NEXTCLOUD_ALLOW_CLUSTER_HTTP=true` to use the Service over the pod network; without it the
+  Nextcloud source is refused.
 - **`occ setupchecks` hangs**: some checks try the internet, which the NetworkPolicy blocks. Use
   `occ status` instead.
 

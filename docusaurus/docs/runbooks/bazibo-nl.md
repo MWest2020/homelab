@@ -231,7 +231,14 @@ payment**, so the mail is no longer the only way a buyer gets one.
 |---|---|---|
 | `/bazibo/activate` accepts the app origins `https://localhost` (Android) and `capacitor://localhost` (iOS), so an activation from the apps counts towards a code like one from the browser | `sha-f50c164` | #25 |
 | `netnl-admin bazibo forget-devices`: for a buyer's deletion request, forgets the devices recorded for their code (exact scope in #26) | `sha-e8f95f1` | #26 |
+| Page and mail say the code works in several of our apps, with a link to `westerweel.work/code/` (`NETNL_BAZIBO_MAIL_ALL_APPS: "1"`, since 2026-12-24); `cortibo.nl` may count a code too | `sha-b7b1a7a` | #33, #34 |
+| That line no longer promises that buyers can remove old devices themselves; it says to mail hallo@bazibo.nl | `sha-f403f3d` | #35 |
+| `netnl-prune` deletes a device row after 24 months without activity; its activations are carried in a separate table (since 2026-12-25) | `sha-6261c69` | #36, #37 |
+| The mail explains how to copy and paste the code on the device itself | `sha-7103680` | #38 |
 
+- The 24 months are also in the site's English privacy text (US section). Rolling that image
+  back for more than a day means checking that text too.
+- Rollback per image, with digests: `cluster-config/infra/netnl/README.md`.
 - Arguments and output of `forget-devices`: `netnl-admin bazibo forget-devices --help` in the
   pod (`ssh jumpy 'kubectl -n netnl exec deploy/netnl -- …'`), or internetnl-cli #26.
 - The "where the code works" text on the claim page and in the mail (above) dates from
