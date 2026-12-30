@@ -11,9 +11,12 @@ Lantri (working name) is the read-only audit-preparation tool from
 **synthetic data only**: made-up documents of a fictional company, with a banner that says so.
 Since theauditflow `e2b25fa` the scan pipeline runs here: **Start scan** on the dashboard
 queues a scan; `lantri-worker` reads the sources, extracts, checks every quote, applies the
-rules and stores the result in PostgreSQL; the dashboard then shows that scan. **No model is
-called in the cluster**: `LLM_PROVIDER=fake` replays the hand-written answers for the model's
-part. Model runs happen on the operator's machine (theauditflow `docs/reference/eval-*.md`).
+rules and stores the result in PostgreSQL; the dashboard then shows that scan. Since 30 December
+2026 the model part calls the **Anthropic API** (`LLM_PROVIDER=anthropic`, theauditflow #25), on the
+synthetic set only, paid from the monthly API credit under a monthly cap (see *Model calls and the
+monthly credit* below). **Ingest only** on the dashboard reads, finds copies, versions and unreadable
+files, previews masking and estimates the model step without any model call; **Start the model step**
+then runs the model on what was read, with the masking choice.
 Decisions are kept in the database and survive restarts. Since theauditflow `ca7a643` there are
 users, workspaces and roles: the API reads the user from the verified Keycloak ID token, and each
 workspace has owners, consultants, auditors and viewers (see *Login and roles* below).
@@ -133,6 +136,46 @@ kubectl -n lantri logs deploy/lantri-recogniser --tail=20
 kubectl -n lantri get secret lantri-masking                 # missing: masking cannot be switched on
 ```
 
+## Model calls and the monthly credit
+
+| Piece | What |
+|---|---|
+| `LLM_PROVIDER: "anthropic"` (ConfigMap) | The Messages API; refuses to start unless `DATA_CLASS=synthetic` |
+| Secret `lantri-anthropic` (key `ANTHROPIC_API_KEY`) | Worker only; OpenBao `kv/lantri/anthropic` (`api_key`). The API and `migrate` need no key |
+| `LLM_MONTHLY_BUDGET_USD: "180"` | Billed calls per calendar month (UTC) at list price. At or above it a full scan or model step is refused (`monthly_budget`) and a running scan ends `partial: monthly_budget`. Ingest-only scans always run |
+| `LLM_MONTHLY_CREDIT_USD: "200"` | What the report line compares with |
+| NetworkPolicy `lantri-worker-drive` | 443 to public addresses: Drive and the API |
+
+Each billed call is priced at list price (`models/prices.yaml` in the image) and kept per call, per
+scan and per month (table `model_spend`). The month's use, for the digest:
+
+```bash
+kubectl -n lantri exec deploy/lantri-worker -- python -m theauditflow.cli spend --scans
+# Lantri used USD 0.42 of the USD 200 monthly credit in 2026-12 (cap USD 180; 1 scan, 104 calls, ...)
+```
+
+A demo scan from the command line (the running worker picks it up; nothing to stop afterwards):
+
+```bash
+kubectl -n lantri exec deploy/lantri-worker -- python -m theauditflow.cli scan --ingest
+kubectl -n lantri exec deploy/lantri-worker -- python -m theauditflow.cli scan --model-step <scan id> --masking on
+```
+
+Rotate the key: put the new key in OpenBao, recreate the Secret, restart the worker (nothing printed):
+
+```bash
+R=$(kubectl -n openbao get secret openbao-keys -o jsonpath='{.data.root_token}' | base64 -d)
+B="kubectl -n openbao exec -i openbao-0 -- env BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=$R bao"
+$B kv put kv/lantri/anthropic api_key=- < ~/anthropic.key && shred -u ~/anthropic.key
+kubectl -n lantri create secret generic lantri-anthropic \
+  --from-literal=ANTHROPIC_API_KEY="$($B kv get -field=api_key kv/lantri/anthropic </dev/null)" \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n lantri rollout restart deploy/lantri-worker
+```
+
+**Back to no model**: `LLM_PROVIDER: "fake"` in `api.yaml` and merge; the Secret may stay. The
+provider console is the truth for the credit; the ledger is list price and errs high.
+
 ## New build
 
 theauditflow publishes `ghcr.io/mwest2020/theauditflow:sha-<commit>` (private). Put the
@@ -143,7 +186,7 @@ theauditflow publishes `ghcr.io/mwest2020/theauditflow:sha-<commit>` (private). 
 
 Listed in `cluster-config/infra/lantri/README.md`: `lantri-db`, `lantri-migrate-db`,
 `lantri-nextcloud`, `lantri-tunnel`, `lantri-oidc` (also in namespace `keycloak`), `lantri-drive`
-(see below), `lantri-masking` (optional, see above), `ghcr-pull`.
+(see below), `lantri-masking` (optional, see above), `lantri-anthropic` (worker, see above), `ghcr-pull`.
 
 ## Google Drive
 
@@ -186,7 +229,7 @@ stay).
 ## Checks
 
 ```sh
-kubectl -n lantri logs deploy/lantri-worker | tail       # "worker: ... provider=fake sources=[...]"
+kubectl -n lantri logs deploy/lantri-worker | tail       # "worker: ... provider=anthropic sources=[...]"
 kubectl -n lantri exec deploy/lantri-worker -- python -m theauditflow.cli preflight --expect  # sources ok, files as expected
 kubectl -n lantri logs deploy/lantri-api | grep -c ' 401 '   # sign-in refusals (expired or foreign tokens)
 curl -sI https://lantri.westerweel.work/ | head -3        # 302 to iam.westerweel.work

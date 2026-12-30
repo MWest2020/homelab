@@ -2,8 +2,9 @@
 
 Preview of Lantri (working name), the read-only audit-preparation tool from
 MWest2020/theauditflow. **Synthetic data only**: made-up documents of a fictional
-company. The scan pipeline runs here (API, worker, PostgreSQL), but **no model is
-called**: `LLM_PROVIDER=fake` replays the hand-written answers for the model's part.
+company. The scan pipeline runs here (API, worker, PostgreSQL). Since 30 Dec 2026 the
+model part calls the Anthropic API (`LLM_PROVIDER=anthropic`, synthetic data only), under a
+monthly cap (`LLM_MONTHLY_BUDGET_USD`); an ingest-only scan calls no model.
 Runbook: `docusaurus/docs/runbooks/lantri.md`.
 
 - Pieces: `lantri-api` (with init container `migrate`), `lantri-worker` (one
@@ -42,6 +43,9 @@ Runbook: `docusaurus/docs/runbooks/lantri.md`.
     placeholder key is derived from (masking before the model, theauditflow ADR 0014); OpenBao
     `kv/lantri/masking` (`masking_secret`). Optional in the manifests: without it nobody can switch
     masking on. Changing it changes every placeholder, so the next masked scan asks every request again.
+  - `lantri-anthropic` (key `ANTHROPIC_API_KEY`), from OpenBao `kv/lantri/anthropic`
+    (`api_key`); mounted in the worker only (the API and `migrate` need no key). Required:
+    without it the worker does not start. Runbook: "Model calls and the monthly credit".
   - `ghcr-pull`, copied from namespace `agents` (the package is private); see
     `convergence/README.md` for the command.
 - The Argo CD Application was applied once by hand (no root app runs).
