@@ -3,8 +3,8 @@
 # Service port 8080 → pod 80; see cluster-config/infra/nextcloud), and for the API the realm's
 # signing keys through Keycloak's edge proxy (Service keycloak:8080 → pods component=edge, which
 # allow only realm paths; same route as wordsworth's JWKS fetch). The worker reads the sources; the
-# API only lists them. Only the worker reaches the internet, for Drive (policy lantri-worker-drive
-# below); no model is called in this cluster. Worker and API reach Lantri's own name recogniser
+# API only lists them. Only the worker reaches the internet, for Drive and the Anthropic API (policy
+# lantri-worker-drive below: 443 to public addresses). Worker and API reach Lantri's own name recogniser
 # (lantri-recogniser, masking before the model); the recogniser reaches nothing.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

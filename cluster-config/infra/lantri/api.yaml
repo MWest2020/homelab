@@ -1,9 +1,10 @@
 # Lantri (working name; repository MWest2020/theauditflow): read-only audit preparation.
 # Dev preview on SYNTHETIC DATA ONLY: made-up documents of a fictional company. The scan pipeline
-# runs here for real (read the sources, extract, check quotes, rules, store in PostgreSQL), but no
-# AI model is called: LLM_PROVIDER=fake replays the hand-written answers for the model's part.
-# The claude_cli provider refuses to start in this image; model runs happen on the operator's
-# machine (see the theauditflow evaluation report). Reached only through lantri-auth (Keycloak); the
+# runs here for real (read the sources, extract, check quotes, rules, store in PostgreSQL). Since
+# 30 Dec 2026 the model part calls the Anthropic API (LLM_PROVIDER=anthropic, theauditflow #25): demo
+# scans paid from the monthly API credit, under a monthly cap (LLM_MONTHLY_BUDGET_USD, refused at or
+# above it). The key (Secret lantri-anthropic) goes to the worker only. The provider refuses to start
+# unless DATA_CLASS=synthetic. Back to no model: LLM_PROVIDER "fake" below (runbook lantri.md). Reached only through lantri-auth (Keycloak); the
 # API verifies the ID token the proxy passes and reads the user from it (AUTH_MODE=oidc); roles per
 # workspace (owner, consultant, auditor, viewer) live in the database.
 # Sources: the in-cluster Nextcloud (Secret lantri-nextcloud) and the Drive half of the synthetic
@@ -32,7 +33,11 @@ data:
   DEMO_WORKSPACE_OWNERS: "mark@westerweel.work,markwesterweel@gmail.com"
   DATA_MODE: "scan"
   DATA_CLASS: "synthetic"
-  LLM_PROVIDER: "fake"
+  LLM_PROVIDER: "anthropic"
+  # Billed model calls per calendar month (UTC), at list price; the credit is what the report line
+  # (`theauditflow spend`) compares with. Ingest-only scans never call a model and always run.
+  LLM_MONTHLY_BUDGET_USD: "180"
+  LLM_MONTHLY_CREDIT_USD: "200"
   NEXTCLOUD_ALLOW_CLUSTER_HTTP: "true"
   # The Drive half from Google Drive (folder shared with the service account as Viewer); the folder
   # id comes from Secret lantri-drive (env below). The bundled copy is off.
@@ -66,7 +71,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       initContainers:
         - name: migrate
-          image: ghcr.io/mwest2020/theauditflow:sha-00262b0@sha256:35d401635f36a29b0c32e4ad66813ce4c751f82f277500f9982cc6dd1b338da4
+          image: ghcr.io/mwest2020/theauditflow:sha-19b08a2@sha256:b08492cd6d0728d3f631cbee1dc07950b421b2a87c62266df3efca1067d93ef5
           args: ["migrate"]
           envFrom:
             - configMapRef: { name: lantri-config }
@@ -91,7 +96,7 @@ spec:
             limits:   { cpu: "500m", memory: "256Mi" }
       containers:
         - name: api
-          image: ghcr.io/mwest2020/theauditflow:sha-00262b0@sha256:35d401635f36a29b0c32e4ad66813ce4c751f82f277500f9982cc6dd1b338da4
+          image: ghcr.io/mwest2020/theauditflow:sha-19b08a2@sha256:b08492cd6d0728d3f631cbee1dc07950b421b2a87c62266df3efca1067d93ef5
           args: ["api"]
           envFrom:
             - configMapRef: { name: lantri-config }
@@ -138,8 +143,9 @@ spec:
   ports:
     - { name: http, port: 8000, targetPort: http }
 ---
-# The scan worker: claims scan jobs from PostgreSQL, reads Nextcloud and the bundled folder, runs the
-# pipeline with the fake provider. One replica; Recreate, so two workers never overlap.
+# The scan worker: claims scan jobs from PostgreSQL, reads Nextcloud and Drive, runs the pipeline with
+# the anthropic provider (key from Secret lantri-anthropic, this pod only). One replica; Recreate, so two
+# workers never overlap.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -163,13 +169,15 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: ghcr.io/mwest2020/theauditflow:sha-00262b0@sha256:35d401635f36a29b0c32e4ad66813ce4c751f82f277500f9982cc6dd1b338da4
+          image: ghcr.io/mwest2020/theauditflow:sha-19b08a2@sha256:b08492cd6d0728d3f631cbee1dc07950b421b2a87c62266df3efca1067d93ef5
           args: ["worker"]
           envFrom:
             - configMapRef: { name: lantri-config }
             - secretRef: { name: lantri-db }
             - secretRef: { name: lantri-nextcloud }
             - secretRef: { name: lantri-masking, optional: true }
+            # ANTHROPIC_API_KEY (OpenBao kv/lantri/anthropic); without it the worker does not start.
+            - secretRef: { name: lantri-anthropic }
           env:
             - name: DRIVE_FOLDER_ID
               valueFrom:
