@@ -150,6 +150,42 @@ Roll back, two cases:
   The database stays usable by `sha-eb17a75`: `sha-087f79a` only adds tables (`nines_issuance`,
   `nines_device`, `nines_revoked`, `nines_watch`, all `IF NOT EXISTS`) and changes none of Bazibo's.
 
+### nines-mint signs with the production key (Secret `netnl-nines-live`)
+
+`~/.local/bin/nines-mint` asks `netnl-admin` for a code, and the live game
+(worldofnines.com, `UNLOCK_PUBLIC_KEY` in MWest2020/nines `src/core/unlock.ts`) only takes
+codes signed with Nines' **production** key. Until 30 Dec 2026 the admin pod read the
+issuer's TEST key from `netnl-bridge` (above), so production refused every code nines-mint
+made ("not one of ours"). Now `admin.yaml` gives **only the admin pod** the production key,
+from its own Secret, and the matching public half; `env` wins over `envFrom`. The facade
+keeps the test key and Stripe's test mode until go-live, so a test payment on the preview
+never yields a code that opens the live game. nines-mint itself checks every code it gets
+against `~/.config/nines-unlock/ed25519.pub` and refuses one that does not verify.
+
+Create (or replace) the Secret before `admin.yaml` rolls, without printing the key:
+
+```sh
+set -o pipefail
+python3 - <<'PY' | ssh jumpy 'kubectl -n netnl apply -f -'
+import base64, json, os
+seed = open(os.path.expanduser("~/.config/nines-unlock/ed25519.key")).read().strip()
+print(json.dumps({"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
+    "metadata": {"name": "netnl-nines-live", "namespace": "netnl"},
+    "data": {"NETNL_NINES_SIGNING_KEY": base64.b64encode(seed.encode()).decode()}}))
+PY
+ssh jumpy 'kubectl -n netnl rollout restart deploy/netnl-admin'   # only if admin.yaml already rolled
+```
+
+Check: `nines-mint <ref>` prints a code (it exits 1 with `does not verify with the production
+key` otherwise); `nines-mint --revoke <code_id>` revokes it. A wrong key in the Secret makes
+the pod's Nines settings fail (`event=nines-config-error var=NETNL_NINES_SIGNING_KEY`,
+the public key check): the Nines routes answer 503, Bazibo's mint is untouched.
+
+Roll back: revert the `admin.yaml` change (the pod reads the test key from `netnl-bridge`
+again); the Secret can stay or go: `kubectl -n netnl delete secret netnl-nines-live` after
+the revert has rolled. At go-live the facade gets the same key in `netnl-bridge`, and this
+override can go.
+
 ### Store buyers' codes: two more keys in `netnl-bridge` (preview)
 
 One code for all our apps (internetnl-cli#30, docs/reference/bazibo-store-claim.md there):
