@@ -161,6 +161,15 @@ kubectl -n lantri exec deploy/lantri-worker -- python -m theauditflow.cli scan -
 kubectl -n lantri exec deploy/lantri-worker -- python -m theauditflow.cli scan --model-step <scan id> --masking on
 ```
 
+An evaluation on the synthetic set, paid from the credit, only on the operator's word (since theauditflow
+`8b5fa39`; each run asks the model again, whichever worker runs its jobs; numbers per run in the dump's
+`metrics-<n>.json`; about USD 0.3 per run with the economy profile):
+
+```bash
+kubectl -n lantri exec deploy/lantri-worker -- python -m theauditflow.cli eval --runs 5 --masking on \
+  --out /tmp/eval-on.md --dump /tmp/runs-on
+```
+
 Rotate the key: put the new key in OpenBao, recreate the Secret, restart the worker (nothing printed):
 
 ```bash
