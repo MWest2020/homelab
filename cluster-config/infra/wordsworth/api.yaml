@@ -40,9 +40,9 @@ spec:
           # gepubliceerd wordt. Bij een systeem dat persoonsgegevens verwerkt is
           # 'welke code heeft dit document gezien' een auditvraag. Zie ADR-0006
           # en scripts/pin_check.py in MWest2020/wordsworth.
-          # sha-cf03830. api en init-job blijven op dezelfde digest, anders
+          # sha-1cafea9. api en init-job blijven op dezelfde digest, anders
           # ontbreken de kolom-migraties.
-          image: ghcr.io/mwest2020/wordsworth@sha256:3c134b846a326c3402fb9e49e18289d9d33ec9388117beb09cb0c7a09518bbcd
+          image: ghcr.io/mwest2020/wordsworth@sha256:2b9e5df98912d85b4afa15fc418ed98da14a4b8d8bed8b4cc1c2ca03e9900563
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
